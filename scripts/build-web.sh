@@ -8,6 +8,9 @@ if [ ! -d "$FLUTTER_BUILD_SDK/.git" ]; then
 fi
 git -C "$FLUTTER_BUILD_SDK" fetch --depth 1 origin "$FLUTTER_REVISION"
 git -C "$FLUTTER_BUILD_SDK" checkout --detach FETCH_HEAD
+# A shallow checkout does not include Flutter's release metadata.  Supplying
+# it keeps pub's SDK constraint checks working in Vercel's clean builder.
+printf '3.50.1\n' > "$FLUTTER_BUILD_SDK/VERSION"
 export PATH="$FLUTTER_BUILD_SDK/bin:$PATH"
 flutter config --no-analytics
 cd MaisGas_Projeto_Atualizado
