@@ -9,6 +9,7 @@ if [ ! -x "$FLUTTER_BUILD_SDK/bin/flutter" ]; then
   tar -xJf "$archive" -C "${TMPDIR:-/tmp}"
   mv "${TMPDIR:-/tmp}/flutter" "$FLUTTER_BUILD_SDK"
 fi
+git config --global --add safe.directory "$FLUTTER_BUILD_SDK"
 export PATH="$FLUTTER_BUILD_SDK/bin:$PATH"
 flutter config --no-analytics
 cd MaisGas_Projeto_Atualizado
