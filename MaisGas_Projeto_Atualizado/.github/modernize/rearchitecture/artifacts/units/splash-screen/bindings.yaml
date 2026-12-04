@@ -1,0 +1,21 @@
+unit: splash-screen
+bindings:
+  - type: asset
+    name: "assets/videos/splash_intro.mp4"
+    source_loc: "lib/features/splash/presentation/splash_screen.dart:58"
+    target: "VideoPlayerController.asset"
+    must_appear_in_target: true
+    notes: "The asset is also declared in pubspec.yaml."
+  - type: route-declaration
+    name: "IconButton replay tooltip"
+    source_loc: "lib/features/splash/presentation/splash_screen.dart:197"
+    target: "Repetir animação"
+    must_appear_in_target: true
+    notes: "Replay is an in-page user action, not a named route."
+  - type: convention
+    name: "kIsWeb volume mute"
+    source_loc: "lib/features/splash/presentation/splash_screen.dart:65"
+    target: "SplashScreen._initVideo"
+    must_appear_in_target: true
+    notes: "Sets video volume to zero on web before playback for browser autoplay compatibility."
+runtime_config: []

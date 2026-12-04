@@ -1,0 +1,30 @@
+units:
+  - name: app-shell
+    trigger: page
+    trigger_detail: "Application launch"
+    source_anchors:
+      - path: lib/main.dart
+        line: 6
+    exported_signature:
+      - method: "Widget MaisGasApp.build(BuildContext)"
+        source_loc: "lib/main.dart:17"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: splash-screen
+        via: "SplashScreen widget supplied as MaterialApp.home"
+    shared_refs: []
+
+  - name: splash-screen
+    trigger: page
+    trigger_detail: "Initial route shown by MaterialApp.home"
+    source_anchors:
+      - path: lib/features/splash/presentation/splash_screen.dart
+        line: 15
+    exported_signature:
+      - method: "State<SplashScreen> SplashScreen.createState()"
+        source_loc: "lib/features/splash/presentation/splash_screen.dart:20"
+        stability: frozen
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []

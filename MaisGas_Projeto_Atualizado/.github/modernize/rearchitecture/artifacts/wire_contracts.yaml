@@ -1,0 +1,20 @@
+contracts:
+  - name: "Splash intro asset"
+    unit: splash-screen
+    type: file
+    stability: frozen
+    source_loc: "pubspec.yaml:48"
+    contract:
+      method: "asset read"
+      path: "assets/videos/splash_intro.mp4"
+      request: "Flutter asset bundle key"
+      response: "MP4 video bytes"
+      error: "Initialization failure falls back to the Flutter hero UI."
+      auth: "none"
+    target_contract:
+      method: "VideoPlayerController.asset('assets/videos/splash_intro.mp4')"
+      notes: "Asset path and fallback behavior must remain available."
+    semantic_divergence:
+      - field: "autoplay"
+        issue: "Web playback requires volume zero in _initVideo before play."
+        source_loc: "lib/features/splash/presentation/splash_screen.dart:64"

@@ -1,0 +1,41 @@
+unit: splash-screen
+side_effects:
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:55"
+    effect: "Initializes assets/videos/splash_intro.mp4 through VideoPlayerController.asset."
+    must_preserve: true
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:70"
+    effect: "Adds a video position listener and starts video playback."
+    must_preserve: true
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:106"
+    effect: "Replay resets brand reveal and progress animation, seeks the video to zero, and restarts playback."
+    must_preserve: true
+branches:
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:60"
+    condition: "Video initialization succeeds."
+    behavior: "Displays the video layer and later pauses it on the final frame."
+    must_preserve: true
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:75"
+    condition: "Video initialization or playback throws."
+    behavior: "Shows fallback hero content and reveals the brand immediately."
+    must_preserve: true
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:94"
+    condition: "Video position reaches 4.6 seconds."
+    behavior: "Reveals the corrected bottom brand text and badge."
+    must_preserve: true
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:113"
+    condition: "Replay is pressed and no usable video controller is initialized."
+    behavior: "Resets brand reveal and progress, then reveals the brand without replaying video."
+    must_preserve: true
+error_paths:
+  - source_loc: "lib/features/splash/presentation/splash_screen.dart:55"
+    trigger: "Asset initialization or playback fails."
+    outcome: "Displays _buildFallbackHero and sets brand reveal visible."
+    contract: "No HTTP or user-facing exception contract; internal visual fallback."
+    must_preserve: true
+concurrency:
+  model: event-loop
+  tx_boundary:
+    source_loc: "lib/features/splash/presentation/splash_screen.dart:55"
+    scope: "No transaction; video initialization and UI state updates use async callbacks."
+    isolation: "not-applicable"
+    must_preserve: false

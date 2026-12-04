@@ -1,0 +1,18 @@
+unit: app-shell
+side_effects:
+  - source_loc: "lib/main.dart:6"
+    effect: "Ensures Flutter bindings and starts the application widget tree."
+    must_preserve: true
+branches:
+  - source_loc: "lib/main.dart:19"
+    condition: "The application selects ThemeMode.light."
+    behavior: "Uses AppTheme.light regardless of system dark mode."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: event-loop
+  tx_boundary:
+    source_loc: "lib/main.dart:6"
+    scope: "No database or external transaction boundary."
+    isolation: "not-applicable"
+    must_preserve: false

@@ -1,0 +1,21 @@
+unit: app-shell
+bindings:
+  - type: route-declaration
+    name: "MaterialApp.home"
+    source_loc: "lib/main.dart:21"
+    target: "SplashScreen"
+    must_appear_in_target: true
+    notes: "The splash screen is the initial application page."
+  - type: annotation
+    name: "ThemeMode.light"
+    source_loc: "lib/main.dart:20"
+    target: "MaisGasApp.build"
+    must_appear_in_target: true
+    notes: "Dark theme is declared but not selected."
+  - type: route-declaration
+    name: "WidgetsFlutterBinding.ensureInitialized"
+    source_loc: "lib/main.dart:7"
+    target: "main"
+    must_appear_in_target: true
+    notes: "Flutter engine binding initialization before runApp."
+runtime_config: []

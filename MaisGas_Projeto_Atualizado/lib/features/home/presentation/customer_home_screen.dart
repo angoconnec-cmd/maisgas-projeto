@@ -1,0 +1,218 @@
+import '../../../shared/widgets/live_delivery_map.dart';
+import '../../../shared/widgets/motion.dart';
+
+import 'package:flutter/material.dart';
+
+import '../../../core/services/supabase_data_service.dart';
+import '../../../shared/widgets/app_update_button.dart';
+import '../../orders/presentation/order_tracking_screen.dart';
+import '../../orders/presentation/payment_selection_screen.dart';
+import 'addresses_screen.dart';
+
+class CustomerHomeScreen extends StatefulWidget {
+  const CustomerHomeScreen({super.key});
+
+  @override
+  State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
+}
+
+class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
+  final _service = SupabaseDataService.instance;
+  late Future<List<GasProduct>> _products = _service.fetchProducts();
+  late Stream<List<Map<String, dynamic>>> _orders = _service
+      .watchCustomerOrders();
+  DeliverySelection? _delivery;
+  bool _openingCheckout = false;
+
+  Future<DeliverySelection?> _chooseAddress() async {
+    final selection = await Navigator.push<DeliverySelection>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddressesScreen(
+          pickOnly: true,
+          initialAddressId: _delivery?.address.id,
+        ),
+      ),
+    );
+    if (mounted && selection != null) setState(() => _delivery = selection);
+    return selection;
+  }
+
+  Future<void> _startOrder(GasProduct product) async {
+    if (_openingCheckout) return;
+    _openingCheckout = true;
+    try {
+      final delivery = _delivery ?? await _chooseAddress();
+      if (!mounted || delivery == null) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PaymentSelectionScreen(
+            product: product,
+            quantity: 1,
+            address: delivery.address,
+            zone: delivery.zone,
+          ),
+        ),
+      );
+      if (mounted) setState(() => _orders = _service.watchCustomerOrders());
+    } finally {
+      _openingCheckout = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('+Gás'),
+      actions: const [AppUpdateButton()],
+    ),
+    body: RefreshIndicator(
+      onRefresh: () async {
+        setState(() {
+          _products = _service.fetchProducts();
+          _orders = _service.watchCustomerOrders();
+        });
+        try {
+          await _products;
+        } catch (_) {
+          /* Displayed by FutureBuilder. */
+        }
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            'Entrega de gás no Namibe',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: Text(
+                _delivery?.address.label ?? 'Escolher morada de entrega',
+              ),
+              subtitle: _delivery == null
+                  ? null
+                  : Text(_delivery!.address.street),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _chooseAddress,
+            ),
+          ),
+          StreamBuilder(
+            stream: _orders,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return TextButton(
+                  onPressed: () =>
+                      setState(() => _orders = _service.watchCustomerOrders()),
+                  child: const Text('Voltar a carregar pedidos'),
+                );
+              }
+              final order = snapshot.data
+                  ?.where(
+                    (order) => const {
+                      'created',
+                      'searching',
+                      'accepted',
+                      'buying',
+                      'on_the_way',
+                    }.contains(order['status']),
+                  )
+                  .firstOrNull;
+              if (order == null) return const LiveDeliveryMap(compact: true);
+              final colors = Theme.of(context).colorScheme;
+              return Column(
+                children: [
+                  LiveDeliveryMap(
+                    orderId: order['id'] as String,
+                    compact: true,
+                  ),
+                  Card(
+                    color: colors.primaryContainer,
+                    child: ListTile(
+                      leading: const Icon(Icons.delivery_dining),
+                      title: const Text('Pedido em curso'),
+                      subtitle: Text(
+                        orderStatusLabel(order['status'] as String),
+                      ),
+                      trailing: const Text('Acompanhar'),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => OrderTrackingScreen(
+                            orderId: order['id'] as String,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Botijas e preços',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          FutureBuilder(
+            future: _products,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return TextButton(
+                  onPressed: () =>
+                      setState(() => _products = _service.fetchProducts()),
+                  child: const Text('Voltar a carregar botijas'),
+                );
+              }
+              final products = snapshot.data;
+              if (products == null) return const SkeletonRows();
+              if (products.isEmpty)
+                return const Text('De momento não há botijas disponíveis.');
+              return Column(
+                children: [
+                  for (final (index, product) in products.indexed)
+                    MotionEntry(
+                      key: ValueKey(product.id),
+                      duration: 240 + index.clamp(0, 5) * 35,
+                      child: Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          minTileHeight: 80,
+                          leading: Image.asset(
+                            'assets/images/botija.png',
+                            width: 60,
+                            height: 60,
+                            fit: BoxFit.cover,
+                            semanticLabel: 'Imagem ilustrativa de uma botija',
+                            errorBuilder: (context, error, stack) =>
+                                const Icon(Icons.propane_tank_outlined),
+                          ),
+                          title: Text('${product.name} · ${product.size} kg'),
+                          subtitle: MotionValue(kwanzas(product.price)),
+                          trailing: const Icon(
+                            Icons.add_shopping_cart_outlined,
+                          ),
+                          onTap: () => _startOrder(product),
+                        ),
+                      ),
+                    ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Imagem ilustrativa · Entregue o vasilhame vazio ao entregador.',
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}

@@ -1,0 +1,49 @@
+# +Gás
+
+Aplicação Flutter de encomenda e entrega de gás no Namibe.
+
+## Executar em desenvolvimento
+
+Use Flutter 3.50.1 com Dart 3.14 e execute a partir da pasta do projeto.
+
+```sh
+flutter pub get
+flutter run
+```
+
+A configuração por omissão aponta para o projeto Supabase `maisgas`. Para usar um ambiente de testes, passe `--dart-define=SUPABASE_URL=...` e `--dart-define=SUPABASE_PUBLISHABLE_KEY=...` ao iniciar a app. Use a chave publicável do ambiente selecionado.
+
+## Plano do piloto
+
+1. Alinhar moradas e pedidos com as funções e tabelas existentes do Supabase. A morada inclui a zona. O servidor calcula o preço da botija e a taxa de entrega. O piloto usa numerário.
+2. Mostrar ofertas da zona do entregador aprovado. A aceitação, as transições de estado e a confirmação com código e prova fotográfica são feitas pelo servidor.
+3. Apresentar o estado do pedido ao cliente e guardar a avaliação após a entrega.
+4. Testar num ambiente separado com um produto ativo, uma conta de cliente e dois entregadores aprovados com a mesma zona de trabalho no Namibe. A zona é ativada pelo Supabase quando tem um entregador aprovado, disponível e com presença recente.
+5. Testar e assinar a versão Android para o piloto. Depois do piloto, rever pagamentos eletrónicos, notificações e atendimento de reclamações.
+
+## Validação do piloto
+
+- Cliente guarda uma morada, confirma o total estimado e pede uma ou duas botijas.
+- Dois entregadores disponíveis da mesma zona tentam aceitar o pedido. Só um deve ficar com a entrega.
+- O entregador que aceitou avança para preparação e depois para a entrega. O cliente acompanha o estado a partir da confirmação ou do histórico.
+- O entregador verifica válvula e selo, tira uma foto e introduz o código fornecido pelo cliente. O estado final deve persistir depois de reabrir a app e o cliente pode avaliar a entrega.
+- Confirmar que outra conta não vê a morada, o código ou a foto privada do pedido.
+
+Os ficheiros SQL em `supabase/` pertencem ao arquivo original. A app usa o contrato das migrações já aplicadas no Supabase. A pasta contém scripts antigos e não fornece uma instalação completa numa base vazia.
+
+Para assinar a compilação Android de distribuição, configure localmente `android/key.properties` com `storeFile`, `storePassword`, `keyAlias` e `keyPassword`. O caminho relativo de `storeFile` parte da pasta `android`. Com a chave configurada, use `flutter build appbundle`.
+
+## Atualizações nas compilações Android de teste
+
+O botão **Atualizar** fica disponível quando a compilação recebe
+`--dart-define=MAIS_GAS_APP_UPDATE_BUCKET=<bucket privado>`. A conta deve ter
+permissão de leitura no bucket. O botão lê `android.json`, que contém
+`versionCode`, `versionName`, `apk` e `sha256`. Por exemplo, o nome do ficheiro
+pode ser `mais-gas-teste-v3.apk`.
+
+Publique primeiro o APK com um nome novo e atualize o manifesto só depois de
+verificar a descarga. Use o mesmo identificador e a mesma chave de assinatura
+da versão anterior e incremente o `versionCode`. A app valida a origem HTTPS, o
+SHA-256, o identificador, a versão e a assinatura antes de abrir o instalador
+do Android. O utilizador confirma a instalação nesse ecrã. Este fluxo é para
+distribuição direta de APKs de teste.

@@ -1,0 +1,15 @@
+unit: splash-screen
+commit: false
+candidate_splits:
+  - id: "lib/features/splash/presentation/splash_screen.dart:293"
+    drivers: [concern_split, reuse_split]
+    rationale: "The bottom overlay combines brand copy, location badge, progress UI, and fallback behavior that could be reused independently."
+    source_slice:
+      file: "lib/features/splash/presentation/splash_screen.dart"
+      lines: [293, 373]
+  - id: "lib/features/splash/presentation/splash_screen.dart:55"
+    drivers: [concern_split, lifecycle_split]
+    rationale: "Video controller lifecycle and playback synchronization are distinct from static splash layout and could have a separate lifecycle owner."
+    source_slice:
+      file: "lib/features/splash/presentation/splash_screen.dart"
+      lines: [55, 127]
