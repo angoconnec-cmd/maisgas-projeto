@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-FLUTTER_VERSION=3.35.5
+FLUTTER_VERSION=3.50.1
 FLUTTER_BUILD_SDK="${TMPDIR:-/tmp}/flutter-${FLUTTER_VERSION}"
 if [ ! -x "$FLUTTER_BUILD_SDK/bin/flutter" ]; then
   archive="${TMPDIR:-/tmp}/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
