@@ -1,30 +1,109 @@
 <!doctype html>
 <html lang="pt-AO">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>+Gás · Administração</title>
-<link rel="stylesheet" href="styles.css">
-<script defer src="vendor/supabase.js"></script><script defer src="config.js"></script><script defer src="admin.js"></script>
-</head>
-<body>
-<section id="login" class="login">
-<form id="login-form" class="login-card">
-<div class="brand">+Gás<span>Administração</span></div>
-<h1>Bem-vindo à gestão.</h1><p>Entre com a sua conta de administrador.</p>
-<label>Email<input name="email" type="email" autocomplete="username" required></label>
-<label>Palavra-passe<input name="password" type="password" autocomplete="current-password" required></label>
-<button type="submit">Entrar</button>
-</form>
-</section>
-<div id="app" hidden>
-<aside><div class="brand">+Gás<span>Administração</span></div><nav aria-label="Gestão">
-<button data-tab="overview" class="selected">Visão geral</button><button data-tab="drivers">Entregadores</button><button data-tab="orders">Pedidos</button><button data-tab="profiles">Contas</button><button data-tab="products">Produtos</button><button data-tab="zones">Zonas de entrega</button>
-</nav><button id="logout" class="secondary">Sair da conta</button></aside>
-<main><header><div><p id="identity"></p><h1 id="title">Visão geral</h1></div><button id="refresh" class="secondary">Actualizar</button></header>
-<div id="overview"><div id="metrics" class="metrics"></div><div class="notice"><h2>Acompanhe a operação</h2><p>Reveja os cadastros de entregadores, acompanhe os pedidos e mantenha o catálogo actualizado.</p><button id="review">Rever entregadores</button></div></div>
-<section id="records" hidden><div class="toolbar"><form id="search-form"><input id="search" aria-label="Pesquisar" placeholder="Pesquisar"><button>Pesquisar</button></form><select id="filter" aria-label="Filtrar estado"></select><button id="create" hidden>Novo</button><button id="export" class="secondary">Exportar esta página</button></div><p id="count"></p><div class="table-wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div><div class="pagination"><button id="previous" class="secondary">Anterior</button><span id="page"></span><button id="next" class="secondary">Seguinte</button></div></section>
-<footer id="updated"></footer></main>
-</div>
-<p id="message" role="status" aria-live="polite" hidden></p>
-<dialog id="dialog"><form id="editor"><header><h2 id="dialog-title"></h2><button type="button" id="close" class="secondary">Fechar</button></header><div id="fields"></div><button id="save" type="submit">Guardar</button></form></dialog>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>+Gás · Administração</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="vendor/supabase.js"></script>
+    <script defer src="config.js"></script>
+    <script defer src="admin.js"></script>
+  </head>
+  <body>
+    <section id="login" class="login">
+      <form id="login-form" class="login-card">
+        <div class="brand">+Gás<span>Administração</span></div>
+        <h1>Bem-vindo à gestão.</h1>
+        <p>Entre com a sua conta de administrador.</p>
+        <label
+          >Email<input
+            name="email"
+            type="email"
+            autocomplete="username"
+            required
+        /></label>
+        <label
+          >Palavra-passe<input
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <button type="submit">Entrar</button>
+      </form>
+    </section>
+    <div id="app" hidden>
+      <aside>
+        <div class="brand">+Gás<span>Administração</span></div>
+        <nav aria-label="Gestão">
+          <button data-tab="overview" class="selected">Visão geral</button
+          ><button data-tab="drivers">Entregadores</button
+          ><button data-tab="orders">Pedidos</button
+          ><button data-tab="profiles">Contas</button
+          ><button data-tab="products">Produtos</button
+          ><button data-tab="zones">Zonas de entrega</button>
+        </nav>
+        <button id="logout" class="secondary">Sair da conta</button>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <p id="identity"></p>
+            <h1 id="title">Visão geral</h1>
+          </div>
+          <button id="refresh" class="secondary">Actualizar</button>
+        </header>
+        <div id="overview">
+          <div id="metrics" class="metrics"></div>
+          <div class="notice">
+            <h2>Acompanhe a operação</h2>
+            <p>
+              Reveja os cadastros de entregadores, acompanhe os pedidos e
+              mantenha o catálogo actualizado.
+            </p>
+            <button id="review">Rever entregadores</button>
+          </div>
+        </div>
+        <section id="records" hidden>
+          <div class="toolbar">
+            <form id="search-form">
+              <input
+                id="search"
+                aria-label="Pesquisar"
+                placeholder="Pesquisar"
+              /><button>Pesquisar</button>
+            </form>
+            <select id="filter" aria-label="Filtrar estado"></select
+            ><button id="create" hidden>Novo</button
+            ><button id="export" class="secondary">Exportar esta página</button>
+          </div>
+          <p id="count"></p>
+          <div class="table-wrap">
+            <table>
+              <thead id="thead"></thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button id="previous" class="secondary">Anterior</button
+            ><span id="page"></span
+            ><button id="next" class="secondary">Seguinte</button>
+          </div>
+        </section>
+        <footer id="updated"></footer>
+      </main>
+    </div>
+    <p id="message" role="status" aria-live="polite" hidden></p>
+    <dialog id="dialog">
+      <form id="editor">
+        <header>
+          <h2 id="dialog-title"></h2>
+          <button type="button" id="close" class="secondary">Fechar</button>
+        </header>
+        <div id="fields"></div>
+        <button id="save" type="submit">Guardar</button>
+      </form>
+    </dialog>
+  </body>
+</html>
