@@ -11,6 +11,28 @@ class DriverLocationService {
   static final instance = DriverLocationService._();
   StreamSubscription<Position>? _subscription;
   bool _sending = false;
+  Future<void> startPresence() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      throw StateError('Ative a localização do dispositivo.');
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      throw StateError('Permissão de localização recusada.');
+    }
+    await _subscription?.cancel();
+    _subscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10),
+    ).listen((position) async {
+      if (_sending) return;
+      _sending = true;
+      try {
+        await SupabaseDataService.instance.publishDriverPresence(
+          latitude: position.latitude, longitude: position.longitude,
+        );
+      } finally { _sending = false; }
+    });
+  }
   Future<void> start(String orderId) async {
     if (!await Geolocator.isLocationServiceEnabled())
       throw StateError('Ative a localização do dispositivo.');

@@ -148,6 +148,23 @@ class SupabaseDataService {
 
   Future<bool> heartbeatDriver() => _client.rpc<bool>('heartbeat_driver');
 
+  Future<bool> publishDriverPresence({required double latitude, required double longitude}) =>
+      _client.rpc<bool>('publish_driver_presence', params: {
+        'p_latitude': latitude,
+        'p_longitude': longitude,
+      });
+
+  Future<List<Map<String, dynamic>>> fetchOnlineDrivers({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final rows = await _client.rpc<List<dynamic>>('list_online_drivers', params: {
+      'p_latitude': latitude,
+      'p_longitude': longitude,
+    });
+    return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+  }
+
   Future<String> createOrder({
     required GasProduct product,
     required int quantity,
