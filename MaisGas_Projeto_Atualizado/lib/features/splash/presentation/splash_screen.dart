@@ -7,7 +7,7 @@ import '../../../shared/widgets/local_gif.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
 import '../../auth/presentation/welcome_features_screen.dart';
 import '../../home/presentation/customer_main_screen.dart';
-import '../../home/presentation/vendor_main_screen.dart';
+import '../../auth/presentation/driver_registration_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -46,7 +46,7 @@ class _SplashScreenState extends State<SplashScreen> {
       if (Supabase.instance.client.auth.currentSession != null) {
         final driver = await SupabaseAuthService.instance.isDriver();
         destination = driver
-            ? const VendorMainScreen()
+            ? const DriverRegistrationScreen()
             : const CustomerMainScreen();
       }
     } catch (_) {

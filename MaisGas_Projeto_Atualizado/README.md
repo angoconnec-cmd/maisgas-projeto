@@ -47,3 +47,12 @@ da versão anterior e incremente o `versionCode`. A app valida a origem HTTPS, o
 SHA-256, o identificador, a versão e a assinatura antes de abrir o instalador
 do Android. O utilizador confirma a instalação nesse ecrã. Este fluxo é para
 distribuição direta de APKs de teste.
+
+
+## Cadastro guiado de entregadores
+
+Aplicar a migração `supabase/migrations/20261206000100_driver_application.sql` antes de publicar esta versão. A migração depende das funções existentes `register_driver` e `is_current_profile_active`, e do bucket privado `private-delivery-files`. Não foi aplicada automaticamente em produção.
+
+O registo guarda a intenção de ser entregador nos metadados da conta. Depois da confirmação do email, o login retoma o cadastro. A aprovação continua a ser verificada na tabela drivers. O cadastro recolhe nome, telefone, BI, matrícula, veículo e três imagens de documentos, seguido das instruções de utilização. Os tipos de veículo seguem os valores actualmente aceites pelo backend.
+
+Validar com uma conta nova de cliente e outra de entregador, confirmação de email, reabertura da aplicação, envio de documentos, submissão repetida, cadastro pendente e rejeitado, aprovação administrativa e saída de ambas as contas. Verificar também Sair na web.

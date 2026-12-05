@@ -1,3 +1,4 @@
+import '../../../shared/widgets/logout_button.dart';
 import '../../../shared/widgets/live_delivery_map.dart';
 import '../../../shared/widgets/motion.dart';
 
@@ -65,7 +66,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('+Gás'),
-      actions: const [AppUpdateButton()],
+      actions: const [AppUpdateButton(), LogoutButton()],
     ),
     body: RefreshIndicator(
       onRefresh: () async {
