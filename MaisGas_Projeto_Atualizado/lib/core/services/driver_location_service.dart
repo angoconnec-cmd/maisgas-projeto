@@ -11,7 +11,10 @@ class DriverLocationService {
   static final instance = DriverLocationService._();
   StreamSubscription<Position>? _subscription;
   bool _sending = false;
+  Timer? _presenceTimer;
+  bool _presenceSending = false;
   Future<void> startPresence() async {
+    if (_presenceTimer != null) return;
     if (!await Geolocator.isLocationServiceEnabled()) {
       throw StateError('Ative a localização do dispositivo.');
     }
@@ -20,19 +23,37 @@ class DriverLocationService {
     if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
       throw StateError('Permissão de localização recusada.');
     }
-    await _subscription?.cancel();
-    _subscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10),
-    ).listen((position) async {
-      if (_sending) return;
-      _sending = true;
-      try {
-        await SupabaseDataService.instance.publishDriverPresence(
-          latitude: position.latitude, longitude: position.longitude,
-        );
-      } finally { _sending = false; }
-    });
+    if (_presenceTimer != null) return;
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _publishPresence());
+    await _publishPresence();
   }
+
+  Future<void> _publishPresence() async {
+    if (_presenceSending || _presenceTimer == null) return;
+    _presenceSending = true;
+    try {
+      final position = await Geolocator.getCurrentPosition();
+      if (_presenceTimer == null) return;
+      await SupabaseDataService.instance.publishDriverPresence(
+        latitude: position.latitude, longitude: position.longitude,
+      );
+    } catch (_) {
+      // Retry on the next heartbeat.
+    } finally {
+      _presenceSending = false;
+    }
+  }
+
+  void stopPresence() {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+  }
+
+  Future<void> stopTracking() async {
+    await _subscription?.cancel();
+    _subscription = null;
+  }
+
   Future<void> start(String orderId) async {
     if (!await Geolocator.isLocationServiceEnabled())
       throw StateError('Ative a localização do dispositivo.');
@@ -80,7 +101,7 @@ class DriverLocationService {
   }
 
   Future<void> stop() async {
-    await _subscription?.cancel();
-    _subscription = null;
+    stopPresence();
+    await stopTracking();
   }
 }
