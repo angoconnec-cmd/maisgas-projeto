@@ -54,11 +54,24 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     }
     final zone = driver['operating_zone_id'] as String?;
     final online = driver['online'] == true;
-    if (online) await _service.heartbeatDriver();
+    if (online) {
+      await _service.heartbeatDriver();
+      try {
+        await DriverLocationService.instance.startPresence();
+      } catch (_) {
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _message('Ative o GPS para aparecer no mapa dos clientes.');
+          });
+        }
+      }
+    } else {
+      DriverLocationService.instance.stopPresence();
+    }
     final zones = await _service.fetchZones(activeOnly: false);
     final orders = await _service.fetchAssignedOrders();
     if (!orders.any((order) => order['status'] == 'on_the_way'))
-      await DriverLocationService.instance.stop();
+      await DriverLocationService.instance.stopTracking();
     final offers = online && zone != null
         ? await _service.fetchOffers(zone)
         : <Map<String, dynamic>>[];
