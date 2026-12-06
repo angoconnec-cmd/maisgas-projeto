@@ -37,8 +37,11 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
   }
 
   Future<void> _locate() async {
-    setState(() => _loading = true);
+    if (!mounted) return;
+    _timer?.cancel();
+    setState(() { _loading = true; _message = null; });
     if (!await Geolocator.isLocationServiceEnabled()) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _message = 'Ative o GPS do telefone para mostrar a sua posição.';
@@ -50,6 +53,7 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
       permission = await Geolocator.requestPermission();
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _message =
@@ -59,9 +63,11 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
     }
     try {
       final p = await Geolocator.getCurrentPosition();
+      if (!mounted) return;
       _user = LatLng(p.latitude, p.longitude);
       _map.move(_user!, 14);
       await _loadDrivers();
+      if (!mounted) return;
       _timer?.cancel();
       _timer = Timer.periodic(
         const Duration(seconds: 30),
@@ -85,11 +91,11 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
         latitude: p.latitude,
         longitude: p.longitude,
       );
-      if (mounted) setState(() => _drivers = rows);
+      if (mounted) setState(() { _drivers = rows; _message = null; });
     } catch (_) {
-      if (mounted && _drivers.isEmpty)
+      if (mounted)
         setState(
-          () => _message = 'Não foi possível carregar entregadores online.',
+          () { _drivers = []; _message = 'Não foi possível carregar entregadores online.'; },
         );
     }
   }
