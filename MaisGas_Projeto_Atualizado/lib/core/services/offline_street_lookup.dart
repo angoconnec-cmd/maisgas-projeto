@@ -5,6 +5,12 @@ import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
 
 typedef AddressFix = ({double latitude, double longitude, double accuracy});
+typedef LocalRoadSegment = ({
+  double latA,
+  double lonA,
+  double latB,
+  double lonB,
+});
 
 /// Suggests a named street, never a house number, from a local OSM snapshot.
 class OfflineStreetLookup {
@@ -29,6 +35,56 @@ class OfflineStreetLookup {
     (id: 'luanda', south: -9.10, west: 12.95, north: -8.69, east: 13.57),
   ];
 
+  final _roadLayers = <String, Future<List<LocalRoadSegment>>>{};
+
+  static String? roadAreaAt(double latitude, double longitude) {
+    for (final area in _areas) {
+      if (latitude >= area.south &&
+          latitude <= area.north &&
+          longitude >= area.west &&
+          longitude <= area.east) {
+        return area.id;
+      }
+    }
+    return null;
+  }
+
+  Future<_RoadIndex> _index(String id) async {
+    final pending = _cache.putIfAbsent(id, () async {
+      final data = await _loadAsset('assets/address/$id.json.gz');
+      return _RoadIndex.fromJson(data);
+    });
+    try {
+      return await pending;
+    } catch (_) {
+      if (identical(_cache[id], pending)) _cache.remove(id);
+      rethrow;
+    }
+  }
+
+  Future<List<LocalRoadSegment>> roadSegments(String id) {
+    if (!_areas.any((area) => area.id == id)) return Future.value(const []);
+    return _roadLayers.putIfAbsent(id, () async {
+      try {
+        final index = await _index(id);
+        return List.unmodifiable(
+          index.segments.map((segment) {
+            final [_, latA, lonA, latB, lonB] = segment;
+            return (
+              latA: latA / 100000,
+              lonA: lonA / 100000,
+              latB: latB / 100000,
+              lonB: lonB / 100000,
+            );
+          }),
+        );
+      } catch (_) {
+        _roadLayers.remove(id);
+        rethrow;
+      }
+    });
+  }
+
   Future<String?> suggest(AddressFix fix) async {
     final (:latitude, :longitude, :accuracy) = fix;
     if (!latitude.isFinite ||
@@ -38,25 +94,8 @@ class OfflineStreetLookup {
         accuracy > 45) {
       return null;
     }
-    for (final area in _areas) {
-      if (latitude < area.south ||
-          latitude > area.north ||
-          longitude < area.west ||
-          longitude > area.east) {
-        continue;
-      }
-      final pending = _cache.putIfAbsent(area.id, () async {
-        final data = await _loadAsset('assets/address/${area.id}.json.gz');
-        return _RoadIndex.fromJson(data);
-      });
-      try {
-        return (await pending).nearest(fix);
-      } catch (_) {
-        if (identical(_cache[area.id], pending)) _cache.remove(area.id);
-        rethrow;
-      }
-    }
-    return null;
+    final area = roadAreaAt(latitude, longitude);
+    return area == null ? null : (await _index(area)).nearest(fix);
   }
 }
 

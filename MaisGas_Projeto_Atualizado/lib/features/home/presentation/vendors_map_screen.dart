@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/services/supabase_data_service.dart';
+import '../../../shared/widgets/dark_map_basemap.dart';
 
 class VendorsMapScreen extends StatefulWidget {
   const VendorsMapScreen({super.key});
@@ -100,12 +101,13 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
       children: [
         FlutterMap(
           mapController: _map,
-          options: const MapOptions(initialCenter: _namibe, initialZoom: 13.2),
+          options: const MapOptions(
+            initialCenter: _namibe,
+            initialZoom: 13.2,
+            backgroundColor: DarkMapBasemap.background,
+          ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'ao.maisgas.mais_gas',
-            ),
+            const DarkMapBasemap(),
             MarkerLayer(
               markers: [
                 if (_user != null)
@@ -201,11 +203,7 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
             child: Center(child: CircularProgressIndicator()),
           ),
         Positioned(bottom: 0, left: 0, right: 0, child: _panel()),
-        const Positioned(
-          bottom: 292,
-          right: 16,
-          child: Text('© OpenStreetMap', style: TextStyle(fontSize: 10)),
-        ),
+        const Positioned(bottom: 292, right: 16, child: DarkMapAttribution()),
       ],
     ),
   );

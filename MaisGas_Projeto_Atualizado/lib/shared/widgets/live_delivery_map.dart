@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+
+import 'dark_map_basemap.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LiveDeliveryMap extends StatefulWidget {
@@ -115,12 +118,10 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
               options: MapOptions(
                 initialCenter: point ?? const LatLng(-15.1961, 12.1522),
                 initialZoom: 13,
+                backgroundColor: DarkMapBasemap.background,
               ),
               children: [
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'ao.maisgas.mais_gas',
-                ),
+                const DarkMapBasemap(),
                 if (point != null)
                   TweenAnimationBuilder<double>(
                     key: ValueKey(updated),
@@ -156,17 +157,7 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
                   ),
               ],
             ),
-            Positioned(
-              bottom: 0,
-              right: 0,
-              child: Container(
-                color: Colors.white,
-                child: const Text(
-                  '© OpenStreetMap contributors',
-                  style: TextStyle(fontSize: 10),
-                ),
-              ),
-            ),
+            const Positioned(bottom: 0, right: 0, child: DarkMapAttribution()),
             Positioned(
               top: 8,
               left: 8,

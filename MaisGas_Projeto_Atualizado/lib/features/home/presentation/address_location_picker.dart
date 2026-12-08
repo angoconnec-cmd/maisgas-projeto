@@ -3,13 +3,13 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/services/offline_street_lookup.dart';
+import '../../../shared/widgets/dark_map_basemap.dart';
 
-typedef PickAddressPoint =
-    Future<LatLng?> Function(
-      BuildContext context,
-      AddressFix? gps,
-      LatLng? pin,
-    );
+typedef PickAddressPoint = Future<LatLng?> Function(
+  BuildContext context,
+  AddressFix? gps,
+  LatLng? pin,
+);
 
 class AddressLocationPicker extends StatefulWidget {
   const AddressLocationPicker({
@@ -125,7 +125,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                         initialZoom: _initialZoom,
                         minZoom: 3,
                         maxZoom: 19,
-                        backgroundColor: colours.surfaceContainer,
+                        backgroundColor: DarkMapBasemap.background,
                         interactionOptions: const InteractionOptions(
                           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                         ),
@@ -135,13 +135,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                         onTap: (_, point) => setState(() => _selected = point),
                       ),
                       children: [
-                        if (widget.showTiles)
-                          TileLayer(
-                            urlTemplate:
-                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgentPackageName: 'ao.maisgas.mais_gas',
-                            maxNativeZoom: 19,
-                          ),
+                        DarkMapBasemap(showTiles: widget.showTiles),
                         if (gps != null &&
                             accuracy.isFinite &&
                             accuracy > 0 &&
@@ -169,7 +163,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                                 height: 38,
                                 child: Icon(
                                   Icons.gps_fixed,
-                                  color: colours.primary,
+                                  color: const Color(0xFFFF6A13),
                                   size: 32,
                                 ),
                               ),
@@ -182,7 +176,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                         child: Icon(
                           Icons.add,
                           size: 22,
-                          color: colours.onSurface,
+                          color: const Color(0xFFE8F1FF),
                         ),
                       ),
                     ),
@@ -212,22 +206,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                       const PositionedDirectional(
                         bottom: 0,
                         end: 0,
-                        child: ColoredBox(
-                          color: Colors.white,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              '© OpenStreetMap · openstreetmap.org/copyright',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: Colors.black,
-                              ),
-                            ),
-                          ),
-                        ),
+                        child: DarkMapAttribution(),
                       ),
                   ],
                 ),
