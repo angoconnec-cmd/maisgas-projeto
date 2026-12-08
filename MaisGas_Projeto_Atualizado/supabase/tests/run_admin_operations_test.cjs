@@ -8,7 +8,7 @@ const path = require('node:path');
 
 async function run() {
   const db = new PGlite();
-  const migrationName = '20261208230000_admin_operations.sql';
+  const migrationName = '20261208230046_admin_operations.sql';
   const defaultMigration = path.join(__dirname, '..', 'migrations', migrationName);
   const migration = process.argv[2] || (
     fs.existsSync(defaultMigration) ? defaultMigration : path.join(__dirname, migrationName)
