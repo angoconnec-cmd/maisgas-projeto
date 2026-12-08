@@ -17,8 +17,8 @@ class _LogoutButtonState extends State<LogoutButton> {
   Future<void> _logout() async {
     setState(() => _busy = true);
     try {
-      await SupabaseAuthService.instance.signOut();
       await DriverLocationService.instance.stop();
+      await SupabaseAuthService.instance.signOut();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginScreen()),

@@ -37,7 +37,12 @@ language sql stable security definer set search_path = public as $$
     join driver_presence_locations l on l.driver_id=d.id
   where d.approval_status='approved' and d.online=true
     and d.last_seen_at > now() - interval '120 seconds'
-    and l.updated_at > now() - interval '120 seconds';
+    and l.updated_at > now() - interval '120 seconds'
+    and p_latitude between -90 and 90 and p_longitude between -180 and 180
+    and 6371000 * acos(least(1.0, greatest(-1.0,
+      sin(radians(p_latitude)) * sin(radians(l.latitude)) +
+      cos(radians(p_latitude)) * cos(radians(l.latitude)) *
+      cos(radians(l.longitude - p_longitude))))) <= 5000;
 $$;
 revoke all on function public.publish_driver_presence(double precision,double precision) from public;
 revoke all on function public.list_online_drivers(double precision,double precision) from public;
