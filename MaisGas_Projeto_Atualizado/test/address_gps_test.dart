@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:mais_gas/core/services/offline_street_lookup.dart';
 import 'package:mais_gas/core/services/supabase_data_service.dart';
 import 'package:mais_gas/features/home/presentation/new_address_dialog.dart';
+import 'package:mais_gas/features/home/presentation/address_location_picker.dart';
 
 const fix = (latitude: -15.196, longitude: 12.152, accuracy: 9.0);
 
@@ -12,6 +14,7 @@ Widget testDialog({
   Future<AddressFix> Function()? capture,
   Future<String?> Function(AddressFix)? suggest,
   SaveDeliveryAddress? save,
+  PickAddressPoint? pick,
 }) => MaterialApp(
   home: Scaffold(
     body: NewAddressDialog(
@@ -21,6 +24,7 @@ Widget testDialog({
       captureLocation: capture ?? () async => fix,
       suggestStreet: suggest ?? (_) async => 'Rua de Teste',
       saveAddress: save,
+      pickOnMap: pick,
     ),
   ),
 );
@@ -164,4 +168,145 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('approximate GPS cannot be saved as the delivery point', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1366, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    DeliveryAddress? address;
+    var streetCalls = 0;
+    await tester.pumpWidget(
+      testDialog(
+        capture: () async =>
+            (latitude: fix.latitude, longitude: fix.longitude, accuracy: 650.0),
+        suggest: (_) async {
+          streetCalls++;
+          return 'Rua errada';
+        },
+        save:
+            ({
+              required label,
+              required street,
+              required reference,
+              required zoneId,
+              latitude,
+              longitude,
+            }) async {
+              return address = DeliveryAddress(
+                id: 'test',
+                label: label,
+                street: street,
+                reference: reference,
+                zoneId: zoneId,
+                latitude: latitude,
+                longitude: longitude,
+              );
+            },
+      ),
+    );
+    await tester.tap(find.text('Usar a minha localização'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('650 m'), findsOneWidget);
+    expect(find.text('Ajustar no mapa'), findsOneWidget);
+    expect(streetCalls, 0);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Rua e número'),
+      'Rua escrita, 15',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Referência'),
+      'Perto da escola',
+    );
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Namibe').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(address, isNotNull);
+    expect(address!.latitude, isNull);
+    expect(address!.longitude, isNull);
+  });
+
+  testWidgets('a confirmed pin overrides approximate GPS and suggests a road', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1366, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const pin = LatLng(-15.21346, 12.140355);
+    DeliveryAddress? address;
+    await tester.pumpWidget(
+      testDialog(
+        capture: () async =>
+            (latitude: fix.latitude, longitude: fix.longitude, accuracy: 650.0),
+        pick: (_, gps, _) async {
+          expect(gps?.accuracy, 650.0);
+          return pin;
+        },
+        suggest: (mapped) async {
+          expect(mapped.latitude, pin.latitude);
+          return 'Rua Escolhida';
+        },
+        save:
+            ({
+              required label,
+              required street,
+              required reference,
+              required zoneId,
+              latitude,
+              longitude,
+            }) async {
+              return address = DeliveryAddress(
+                id: 'test',
+                label: label,
+                street: street,
+                reference: reference,
+                zoneId: zoneId,
+                latitude: latitude,
+                longitude: longitude,
+              );
+            },
+      ),
+    );
+    await tester.tap(find.text('Usar a minha localização'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajustar no mapa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rua Escolhida'), findsOneWidget);
+    expect(find.textContaining('Ponto confirmado no mapa'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Referência'),
+      'Perto da escola',
+    );
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Namibe').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(address?.latitude, pin.latitude);
+    expect(address?.longitude, pin.longitude);
+  });
+
+  testWidgets('picker requires deliberate selection on a mobile-width screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(375, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: AddressLocationPicker(showTiles: false)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final confirm = find.widgetWithText(FilledButton, 'Confirmar ponto');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    final mark = find.text('Marcar no centro do mapa');
+    await tester.ensureVisible(mark);
+    await tester.tap(mark);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
 }

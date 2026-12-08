@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../core/services/offline_street_lookup.dart';
 import '../../../core/services/supabase_data_service.dart';
+import 'address_location_picker.dart';
 
 typedef SaveDeliveryAddress =
     Future<DeliveryAddress> Function({
@@ -24,12 +26,14 @@ class NewAddressDialog extends StatefulWidget {
     this.captureLocation,
     this.suggestStreet,
     this.saveAddress,
+    this.pickOnMap,
   });
 
   final List<DeliveryZone> zones;
   final Future<AddressFix> Function()? captureLocation;
   final Future<String?> Function(AddressFix)? suggestStreet;
   final SaveDeliveryAddress? saveAddress;
+  final PickAddressPoint? pickOnMap;
 
   @override
   State<NewAddressDialog> createState() => _NewAddressDialogState();
@@ -45,6 +49,26 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
   String? _suggestion;
   String? _autoFilled;
   AddressFix? _fix;
+  LatLng? _pin;
+  bool _picking = false;
+
+  static bool _accurate(AddressFix fix) =>
+      fix.accuracy.isFinite && fix.accuracy > 0 && fix.accuracy <= 45;
+
+  LatLng? get _pointToSave {
+    final gps = _fix;
+    return _pin ??
+        (gps != null && _accurate(gps)
+            ? LatLng(gps.latitude, gps.longitude)
+            : null);
+  }
+
+  String _estimate(double metres) {
+    if (!metres.isFinite || metres <= 0) return 'precisão desconhecida';
+    if (metres < 1000) return 'precisão de cerca de ${metres.round()} m';
+    return 'precisão de cerca de ${(metres / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+  }
+
   bool _saving = false;
   bool _locating = false;
 
@@ -85,8 +109,21 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
     );
   }
 
+  Future<String?> _lookup(AddressFix fix) =>
+      (widget.suggestStreet ?? OfflineStreetLookup.instance.suggest)(
+        fix,
+      ).timeout(const Duration(seconds: 5));
+
+  void _applySuggestion(String? street) {
+    _suggestion = street;
+    if (_street.text.trim().isEmpty || _street.text == _autoFilled) {
+      _street.text = street ?? '';
+      _autoFilled = street;
+    }
+  }
+
   Future<void> _useLocation() async {
-    if (_saving || _locating) return;
+    if (_saving || _locating || _picking) return;
     setState(() {
       _locating = true;
       _locationNote = null;
@@ -95,67 +132,108 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
     try {
       final fix = await (widget.captureLocation ?? _capture)();
       if (!mounted) return;
+      if (!fix.latitude.isFinite ||
+          !fix.longitude.isFinite ||
+          fix.latitude.abs() > 85 ||
+          fix.longitude.abs() > 180) {
+        throw const FormatException('Invalid map location');
+      }
+      if (_pin != null || !_accurate(fix)) {
+        setState(() {
+          _fix = fix;
+          if (_pin == null) _applySuggestion(null);
+          _locationNote = _pin != null
+              ? 'O ponto que marcou no mapa foi mantido.'
+              : 'Localização aproximada (${_estimate(fix.accuracy)}). Ajuste o ponto no mapa para indicar o local da entrega.';
+        });
+        return;
+      }
       String? street;
-      bool lookupFailed = false;
       try {
-        street =
-            await (widget.suggestStreet ??
-                    OfflineStreetLookup.instance.suggest)(fix)
-                .timeout(const Duration(seconds: 5));
+        street = await _lookup(fix);
       } catch (_) {
-        lookupFailed = true;
+        // Keep the point and the manual form available if the street index fails.
       }
       if (!mounted) return;
       setState(() {
         _fix = fix;
-        _suggestion = street;
-        final mayAutofill =
-            _street.text.trim().isEmpty || _street.text == _autoFilled;
-        if (mayAutofill) {
-          _street.text = street ?? '';
-          _autoFilled = street;
-        }
-        _locationNote = switch (street) {
-          final String name when !mayAutofill =>
-            'Ponto GPS captado. Rua sugerida: $name.',
-          final String _ =>
-            'Rua sugerida pelo GPS. Confirme o nome e acrescente o número da porta.',
-          null when fix.accuracy > 45 =>
-            'O GPS é aproximado. Preencha a rua e o número manualmente.',
-          null when lookupFailed =>
-            'Ponto GPS captado. A consulta de ruas falhou; preencha a morada manualmente.',
-          null =>
-            'Ponto GPS captado. Não foi possível identificar a rua com confiança. Preencha a morada manualmente.',
-        };
+        _applySuggestion(street);
+        _locationNote = street == null
+            ? 'Ponto GPS captado (${_estimate(fix.accuracy)}). Não foi possível identificar a rua; pode acertar o ponto no mapa ou preencher a morada.'
+            : 'Rua sugerida pelo GPS: $street. Confirme a rua e acrescente o número.';
       });
     } on TimeoutException {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error =
-              'O GPS demorou a responder. Tente de novo ou preencha a morada manualmente.',
+              'O GPS demorou a responder. Tente de novo ou marque o ponto no mapa.',
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error =
-              'Não foi possível obter o GPS. Verifique a permissão de localização ou preencha a morada manualmente.',
+              'Não foi possível obter o GPS. Verifique a permissão ou marque o ponto no mapa.',
         );
+      }
     } finally {
       if (mounted) setState(() => _locating = false);
     }
   }
 
+  Future<void> _adjustOnMap() async {
+    if (_saving || _locating || _picking) return;
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      final pick = widget.pickOnMap ?? AddressLocationPicker.open;
+      final point = await pick(context, _fix, _pin);
+      if (!mounted || point == null) return;
+      String? street;
+      try {
+        // This is a point picked on the map; 10 m is the local street search
+        // tolerance input, not a measurement of GPS accuracy.
+        street = await _lookup((
+          latitude: point.latitude,
+          longitude: point.longitude,
+          accuracy: 10.0,
+        ));
+      } catch (_) {
+        // The confirmed pin can still be used when the street is unknown.
+      }
+      if (!mounted) return;
+      setState(() {
+        _pin = point;
+        _applySuggestion(street);
+        _locationNote = street == null
+            ? 'Ponto confirmado no mapa. Preencha a rua e o número.'
+            : 'Ponto confirmado no mapa. Rua sugerida: $street. Acrescente o número.';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'O mapa não abriu. Ainda pode preencher a morada manualmente.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   void _removeFix() => setState(() {
     _fix = null;
+    _pin = null;
     _suggestion = null;
     _autoFilled = null;
-    _locationNote =
-        'Ponto GPS retirado. Pode guardar a morada sem localização.';
+    _locationNote = 'Ponto retirado. Pode guardar a morada sem localização.';
   });
 
   Future<void> _save() async {
     final zone = _zone;
-    if (_saving || _locating) return;
+    if (_saving || _locating || _picking) return;
     if (zone == null ||
         _label.text.trim().length < 2 ||
         _street.text.trim().length < 5 ||
@@ -172,13 +250,14 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
     try {
       final save =
           widget.saveAddress ?? SupabaseDataService.instance.addAddress;
+      final point = _pointToSave;
       final address = await save(
         label: _label.text.trim(),
         street: _street.text.trim(),
         reference: _reference.text.trim(),
         zoneId: zone,
-        latitude: _fix?.latitude,
-        longitude: _fix?.longitude,
+        latitude: point?.latitude,
+        longitude: point?.longitude,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -217,13 +296,18 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
                     ? 'Usar a minha localização'
                     : 'Actualizar localização',
               ),
-              onPressed: _saving || _locating ? null : _useLocation,
+              onPressed: _saving || _locating || _picking ? null : _useLocation,
             ),
             if (_locationNote != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Semantics(liveRegion: true, child: Text(_locationNote!)),
               ),
+            TextButton.icon(
+              icon: const Icon(Icons.map_outlined),
+              onPressed: _saving || _locating || _picking ? null : _adjustOnMap,
+              label: const Text('Ajustar no mapa'),
+            ),
             if (_suggestion != null && _suggestion != _autoFilled)
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -239,12 +323,18 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
                   child: const Text('Usar rua sugerida'),
                 ),
               ),
-            if (_fix != null)
+            if (_fix != null || _pin != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
-                  onPressed: _saving || _locating ? null : _removeFix,
-                  child: const Text('Retirar ponto GPS'),
+                  onPressed: _saving || _locating || _picking
+                      ? null
+                      : _removeFix,
+                  child: Text(
+                    _pin == null
+                        ? 'Retirar ponto GPS'
+                        : 'Retirar ponto do mapa',
+                  ),
                 ),
               ),
             if (_suggestion != null)
@@ -307,7 +397,7 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: _saving || _locating ? null : _save,
+          onPressed: _saving || _locating || _picking ? null : _save,
           child: _saving
               ? const SizedBox.square(
                   dimension: 18,
