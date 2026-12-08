@@ -28,6 +28,7 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  archive: 4.7.1
   shared_preferences: ^2.5.3
   flutter:
     sdk: flutter
@@ -71,6 +72,7 @@ flutter:
     - assets/animations/onboarding/
     - assets/animations/splash/
     - assets/images/botija.png
+    - assets/address/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
