@@ -37,7 +37,7 @@
       <aside>
         <div class="brand">+Gás<span>Administração</span></div>
         <nav aria-label="Gestão">
-          <button data-tab="overview" class="selected">Visão geral</button
+          <button data-tab="overview" class="selected" aria-current="page">Visão geral</button
           ><button data-tab="drivers">Entregadores</button
           ><button data-tab="orders">Pedidos</button
           ><button data-tab="profiles">Contas</button
@@ -49,21 +49,26 @@
       <main>
         <header>
           <div>
+            <p class="eyebrow">Central operacional</p>
             <p id="identity"></p>
             <h1 id="title">Visão geral</h1>
           </div>
           <button id="refresh" class="secondary">Actualizar</button>
         </header>
-        <div id="overview">
-          <div id="metrics" class="metrics"></div>
-          <div class="notice">
-            <h2>Acompanhe a operação</h2>
-            <p>
-              Reveja os cadastros de entregadores, acompanhe os pedidos e
-              mantenha o catálogo actualizado.
-            </p>
-            <button id="review">Rever entregadores</button>
-          </div>
+        <div id="overview" class="overview">
+          <section aria-labelledby="attention-title">
+            <h2 id="attention-title">Precisa de atenção</h2>
+            <div id="attention" class="metrics"></div>
+          </section>
+          <section aria-labelledby="operation-title">
+            <h2 id="operation-title">Operação de hoje</h2>
+            <p class="section-note">Indicadores do dia, na hora de Angola.</p>
+            <div id="metrics" class="metrics today"></div>
+          </section>
+          <section aria-labelledby="recent-title">
+            <div class="section-heading"><h2 id="recent-title">Pedidos recentes</h2><button id="all-orders" type="button" class="secondary">Ver todos os pedidos</button></div>
+            <div class="table-wrap"><table><thead><tr><th scope="col">Pedido</th><th scope="col">Estado</th><th scope="col">Zona</th><th scope="col">Itens</th><th scope="col">Horário</th><th scope="col">Acções</th></tr></thead><tbody id="recent"></tbody></table></div>
+          </section>
         </div>
         <section id="records" hidden>
           <div class="toolbar">
@@ -74,7 +79,7 @@
                 placeholder="Pesquisar"
               /><button>Pesquisar</button>
             </form>
-            <select id="filter" aria-label="Filtrar estado"></select
+            <select id="filter" aria-label="Filtro principal"></select><select id="filter-state" aria-label="Filtrar estado da conta" hidden></select><select id="filter-zone" aria-label="Filtrar zona" hidden></select><select id="queue" aria-label="Filtrar fila de pedidos" hidden></select
             ><button id="create" hidden>Novo</button
             ><button id="export" class="secondary">Exportar esta página</button>
           </div>
@@ -95,12 +100,13 @@
       </main>
     </div>
     <p id="message" role="status" aria-live="polite" hidden></p>
-    <dialog id="dialog">
+    <dialog id="dialog" aria-labelledby="dialog-title">
       <form id="editor">
         <header>
           <h2 id="dialog-title"></h2>
           <button type="button" id="close" class="secondary">Fechar</button>
         </header>
+        <p id="dialog-message" role="status" aria-live="polite" hidden></p>
         <div id="fields"></div>
         <button id="save" type="submit">Guardar</button>
       </form>

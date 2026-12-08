@@ -1,3 +1,4 @@
+import '../../messages/presentation/admin_inbox_screen.dart';
 import '../../../shared/widgets/logout_button.dart';
 import '../../../shared/widgets/live_delivery_map.dart';
 import '../../../shared/widgets/motion.dart';
@@ -66,7 +67,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('+Gás'),
-      actions: const [AppUpdateButton(), LogoutButton()],
+      actions: const [AdminInboxButton(), AppUpdateButton(), LogoutButton()],
     ),
     body: RefreshIndicator(
       onRefresh: () async {

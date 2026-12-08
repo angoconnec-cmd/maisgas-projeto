@@ -16,6 +16,12 @@ const labels = {
   cancelled: "Cancelado",
   customer: "Cliente",
   driver: "Entregador",
+  admin: "Admin",
+  active: "Activo",
+  blocked: "Bloqueado",
+  created: "Criado",
+  out_of_stock: "Sem stock",
+  assigned: "Entregador atribuído",
 };
 const sections = {
   drivers: {
@@ -44,39 +50,26 @@ const sections = {
   },
   orders: {
     title: "Pedidos",
-    columns: ["id", "status", "quantity", "total", "zone_id", "created_at"],
-    headers: [
-      "Pedido",
-      "Estado",
-      "Quantidade",
-      "Total (Kz)",
-      "Zona",
-      "Criado em",
-    ],
+    columns: ["id", "status", "item_summary", "total", "zone_name", "created_at"],
+    headers: ["Pedido", "Estado", "Itens", "Total (Kz)", "Zona", "Criado em"],
     search: "id",
     filters: [
+      "created",
       "searching",
       "accepted",
       "buying",
       "on_the_way",
       "delivered",
       "cancelled",
+      "out_of_stock",
     ],
     filter: "status",
   },
   profiles: {
     title: "Contas",
-    columns: ["id", "name", "phone", "role", "is_blocked", "created_at"],
-    headers: [
-      "Identificador",
-      "Nome",
-      "Telefone",
-      "Tipo",
-      "Bloqueada",
-      "Criada em",
-    ],
-    search: "name",
-    filters: ["customer", "driver"],
+    columns: ["name", "email", "phone", "role", "state", "last_sign_in_at"],
+    headers: ["Nome", "Email", "Telefone", "Perfil", "Estado", "Último acesso"],
+    filters: ["customer", "driver", "admin"],
     filter: "role",
   },
   products: {
@@ -118,9 +111,11 @@ let tab = "overview",
   currentUser;
 const pageSize = 25;
 let saveAction = null;
+let authorizationVersion = 0;
 function notify(message) {
-  $("message").textContent = message;
-  $("message").hidden = false;
+  const target = $("dialog").open ? $("dialog-message") : $("message");
+  target.textContent = message;
+  target.hidden = false;
 }
 function checked(result) {
   if (result.error) throw result.error;
@@ -134,7 +129,7 @@ function node(tag, text) {
 function display(value, key) {
   if (value == null) return "—";
   if (typeof value === "boolean") return value ? "Sim" : "Não";
-  if (key.endsWith("_at")) return new Date(value).toLocaleString("pt-PT");
+  if (key.endsWith("_at")) return formatTime(value);
   return labels[value] || String(value);
 }
 async function action(callback) {
@@ -153,23 +148,35 @@ async function action(callback) {
 }
 function hideApp() {
   authorized = false;
+  authorizationVersion++;
   generation++;
   rows = [];
   $("app").hidden = true;
   $("login").hidden = false;
   $("tbody").replaceChildren();
   $("metrics").replaceChildren();
+  $("attention").replaceChildren();
+  $("recent").replaceChildren();
+  $("identity").textContent = "";
+  $("updated").textContent = "";
+  currentUser = null;
+  $("message").hidden = true;
   $("fields").replaceChildren();
   $("dialog").close();
 }
 async function authenticate() {
+  hideApp();
+  const version = authorizationVersion;
   const user = checked(await client.auth.getUser())?.user;
+  if (version !== authorizationVersion) return;
   if (!user) {
     hideApp();
     return;
   }
-  if (checked(await client.rpc("is_app_admin")) !== true) {
-    await client.auth.signOut();
+  const permitted = await client.rpc("admin_panel_allowed");
+  if (version !== authorizationVersion) return;
+  if (permitted.error || permitted.data !== true) {
+    await client.auth.signOut({ scope: "local" });
     hideApp();
     notify("Esta conta não tem acesso à administração.");
     return;
@@ -179,7 +186,7 @@ async function authenticate() {
   $("login").hidden = true;
   $("app").hidden = false;
   $("identity").textContent = user.email;
-  await load();
+  await selectTab("overview", {}, false);
 }
 $("login-form").onsubmit = (event) => {
   event.preventDefault();
@@ -207,200 +214,239 @@ $("logout").onclick = () =>
   });
 client.auth.onAuthStateChange((event) => {
   if (event === "SIGNED_OUT") hideApp();
+  if (event === "TOKEN_REFRESHED" && authorized) {
+    const version = authorizationVersion;
+    setTimeout(async () => {
+      if (version !== authorizationVersion || !authorized) return;
+      try {
+        const permission = await client.rpc("admin_panel_allowed");
+        if (version !== authorizationVersion || !authorized || (!permission.error && permission.data === true)) return;
+      } catch (_) {
+        if (version !== authorizationVersion) return;
+      }
+      hideApp();
+      notify("Não foi possível confirmar o acesso de administrador. Entre novamente.");
+    }, 0);
+  }
 });
-function selectTab(next) {
+const dateTime = new Intl.DateTimeFormat("pt-AO", {
+  timeZone: "Africa/Luanda", dateStyle: "short", timeStyle: "short",
+});
+const fmt = new Intl.NumberFormat("pt-AO");
+function formatTime(value) {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? dateTime.format(date) : "—";
+}
+function fillSelect(id, title, values) {
+  $(id).replaceChildren(new Option(title, ""));
+  for (const item of values) {
+    const [value, label] = Array.isArray(item) ? item : [item, labels[item] || item];
+    $(id).add(new Option(label, value));
+  }
+}
+function selectTab(next, filters = {}, invoke = true) {
   tab = next;
   page = 0;
+  rows = [];
+  total = 0;
+  $("tbody").replaceChildren();
+  $("thead").replaceChildren();
+  $("count").textContent = "";
+  $("page").textContent = "";
+  $("previous").disabled = $("next").disabled = $("export").disabled = true;
   $("search").value = "";
   $("title").textContent = sections[tab]?.title || "Visão geral";
-  document
-    .querySelectorAll("[data-tab]")
-    .forEach((button) =>
-      button.classList.toggle("selected", button.dataset.tab === tab),
-    );
+  document.querySelectorAll("[data-tab]").forEach((button) => {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle("selected", selected);
+    if (selected) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
   $("overview").hidden = tab !== "overview";
   $("records").hidden = tab === "overview";
-  $("filter").replaceChildren(new Option("Todos os estados", ""));
-  for (const value of sections[tab]?.filters || [])
-    $("filter").add(new Option(labels[value], value));
+  fillSelect("filter", tab === "profiles" ? "Todos os perfis" : "Todos os estados", sections[tab]?.filters || []);
+  fillSelect("filter-state", "Qualquer situação", ["active", "blocked", "pending"]);
+  fillSelect("filter-zone", "Todas as zonas", []);
+  fillSelect("queue", "Todos os pedidos", [["unassigned", "Sem entregador"], ["late", "Entregas atrasadas"]]);
+  $("filter").value = filters.status || "";
+  $("queue").value = filters.queue || "";
   $("filter").hidden = !sections[tab]?.filters.length;
+  $("filter-state").hidden = tab !== "profiles";
+  $("filter-zone").hidden = $("queue").hidden = tab !== "orders";
   $("create").hidden = !["products", "zones"].includes(tab);
-  $("search").placeholder =
-    tab === "orders"
-      ? "ID completo do pedido"
-      : tab === "drivers"
-        ? "Pesquisar matrícula"
-        : "Pesquisar nome";
-  action(load);
+  $("search").placeholder = tab === "orders" ? "ID completo do pedido"
+    : tab === "drivers" ? "Pesquisar matrícula"
+    : tab === "profiles" ? "Nome, email, telefone ou ID" : "Pesquisar nome";
+  return invoke ? action(load) : load();
 }
-document.querySelectorAll("[data-tab]").forEach(
-  (button) =>
-    (button.onclick = () => {
-      if (!saving) selectTab(button.dataset.tab);
-    }),
-);
-$("review").onclick = () => selectTab("drivers");
+document.querySelectorAll("[data-tab]").forEach((button) => {
+  button.onclick = () => { if (!saving) selectTab(button.dataset.tab); };
+});
+$("all-orders").onclick = () => { if (!saving) selectTab("orders"); };
 $("refresh").onclick = () => action(load);
 $("search-form").onsubmit = (event) => {
   event.preventDefault();
-  page = 0;
-  action(load);
+  if (!saving) { page = 0; action(load); }
 };
-$("filter").onchange = () => {
-  page = 0;
-  action(load);
-};
+for (const id of ["filter", "filter-state", "filter-zone", "queue"]) {
+  $(id).onchange = () => { if (!saving) { page = 0; action(load); } };
+}
 $("previous").onclick = () => {
-  if (!saving && page > 0) {
-    page--;
-    action(load);
-  }
+  if (!saving && page > 0) { page--; action(load); }
 };
 $("next").onclick = () => {
-  if (!saving && (page + 1) * pageSize < total) {
-    page++;
-    action(load);
-  }
+  if (!saving && (page + 1) * pageSize < total) { page++; action(load); }
 };
+function statusCell(value) {
+  const chip = node("span", labels[value] || value || "—");
+  chip.className = "badge";
+  if (value === "blocked") chip.classList.add("badge-danger");
+  if (["delivered", "approved", "active"].includes(value)) chip.classList.add("badge-success");
+  return chip;
+}
+function tableAction(label, callback) {
+  const button = node("button", label);
+  button.type = "button";
+  button.className = "secondary";
+  button.onclick = () => action(callback);
+  return button;
+}
+function blankRow(message, count) {
+  const tr = node("tr");
+  const td = node("td", message);
+  td.colSpan = count;
+  tr.append(td);
+  return tr;
+}
+function orderSummary(row) {
+  return {...row,
+    zone_name: row.zone_name || row.zone_id,
+    item_summary: row.quantity == null ? "—" : `${row.quantity} × ${row.product_name || row.product_id || "botija(s)"}`,
+  };
+}
+function metric(label, value, config) {
+  const card = node("article");
+  card.className = "metric";
+  if (config && value > 0) card.classList.add(`metric-${config.tone}`);
+  card.append(node("span", label), node("strong", value == null ? "—" : fmt.format(value)));
+  if (config) {
+    const button = node("button", config.label);
+    button.type = "button";
+    button.className = "secondary";
+    button.onclick = () => { if (!saving) selectTab(config.tab, config.filters); };
+    card.append(button);
+  }
+  return card;
+}
+const orderList = (params = {}) => client.rpc("admin_list_orders", {
+  p_queue: null, p_status: null, p_zone: null, p_search: null, p_offset: 0, p_limit: 6,
+  ...params,
+});
+async function showOverview(version) {
+  const [data, recent] = await Promise.all([
+    client.rpc("admin_ops_overview").then(checked),
+    orderList().then(checked),
+  ]);
+  if (version !== generation || !authorized) return;
+  $("attention").replaceChildren(
+    metric("Cadastros por rever", data.pending_drivers, {tone: "warning", label: "Rever cadastros", tab: "drivers", filters: {status: "pending"}}),
+    metric("Pedidos sem entregador", data.unassigned_orders, {tone: "warning", label: "Ver pedidos sem entregador", tab: "orders", filters: {queue: "unassigned"}}),
+    metric("Entregas atrasadas", data.late_orders, {tone: "danger", label: "Ver entregas atrasadas", tab: "orders", filters: {queue: "late"}}),
+  );
+  $("metrics").replaceChildren(
+    metric("Pedidos hoje", data.today_orders),
+    metric("Entregas concluídas hoje", data.today_completed),
+    metric("Entregas em curso", data.in_progress),
+    metric("Clientes activos hoje", data.active_customers),
+  );
+  $("recent").replaceChildren(...(recent.rows || []).map((item) => {
+    const order = orderSummary(item);
+    const tr = node("tr");
+    const status = node("td"); status.append(statusCell(order.status));
+    const cell = node("td"); cell.append(tableAction("Ver detalhes", () => detail(order, "orders")));
+    tr.append(node("td", order.id), status, node("td", order.zone_name || "—"),
+      node("td", order.item_summary), node("td", formatTime(order.created_at)), cell);
+    return tr;
+  }));
+  if (!$("recent").children.length) $("recent").append(blankRow("Ainda não há pedidos.", 6));
+}
+async function showRecords(version) {
+  const section = sections[tab];
+  const search = $("search").value.trim();
+  let result;
+  if (tab === "profiles") {
+    result = checked(await client.rpc("admin_list_accounts", {
+      p_search: search || null, p_role: $("filter").value || null,
+      p_state: $("filter-state").value || null, p_offset: page * pageSize, p_limit: pageSize,
+    }));
+  } else if (tab === "orders") {
+    if (search && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search)) {
+      notify("Introduza o identificador completo do pedido.");
+      return;
+    }
+    const zone = $("filter-zone").value;
+    const [listing, zoneOptions] = await Promise.all([
+      orderList({p_queue: $("queue").value || null, p_status: $("filter").value || null,
+        p_zone: zone || null, p_search: search || null, p_offset: page * pageSize, p_limit: pageSize}).then(checked),
+      client.from("zones").select("id,name").order("name").then(checked),
+    ]);
+    if (version !== generation || !authorized) return;
+    fillSelect("filter-zone", "Todas as zonas", zoneOptions.map(({id,name}) => [id, name]));
+    $("filter-zone").value = zone;
+    result = {...listing, rows: listing.rows.map(orderSummary)};
+  } else {
+    let query = client.from(tab).select(section.columns.join(","), {count: "exact"})
+      .order(tab === "products" || tab === "zones" ? "id" : "created_at", {ascending: false})
+      .range(page * pageSize, (page + 1) * pageSize - 1);
+    if ($("filter").value) query = query.eq(section.filter, $("filter").value);
+    if (search) query = query.ilike(section.search, `%${search.replace(/[\\%_]/g, "\\$&")}%`);
+    const response = await query;
+    result = {rows: checked(response), total: response.count};
+  }
+  if (version !== generation || !authorized) return;
+  rows = result.rows || [];
+  total = result.total || 0;
+  const head = node("tr");
+  for (const name of [...section.headers, "Acções"]) {
+    const th = node("th", name); th.scope = "col"; head.append(th);
+  }
+  $("thead").replaceChildren(head);
+  $("tbody").replaceChildren(...rows.map((row) => {
+    const tr = node("tr");
+    for (const key of section.columns) {
+      const td = node("td");
+      if (["status", "state", "approval_status"].includes(key)) td.append(statusCell(row[key]));
+      else td.textContent = display(row[key], key);
+      tr.append(td);
+    }
+    const td = node("td");
+    const view = tab;
+    td.append(tableAction(["products", "zones"].includes(view) ? "Editar" : "Ver detalhes", () => detail(row, view)));
+    tr.append(td);
+    return tr;
+  }));
+  if (!rows.length) $("tbody").append(blankRow("Nenhum registo encontrado.", section.columns.length + 1));
+  $("count").textContent = `${fmt.format(total)} ${total === 1 ? "registo" : "registos"}`;
+  $("page").textContent = `Página ${page + 1} de ${Math.max(1, Math.ceil(total / pageSize))}`;
+  $("previous").disabled = page === 0;
+  $("next").disabled = (page + 1) * pageSize >= total;
+  $("export").disabled = !rows.length;
+}
 async function load() {
   if (!authorized) return;
   const version = ++generation;
   $("message").hidden = true;
-  if (tab === "overview") {
-    const specs = [
-      [
-        "Pedidos",
-        client.from("orders").select("id", { count: "exact", head: true }),
-      ],
-      [
-        "Entregues",
-        client
-          .from("orders")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "delivered"),
-      ],
-      [
-        "Cadastros pendentes",
-        client
-          .from("drivers")
-          .select("id", { count: "exact", head: true })
-          .eq("approval_status", "pending"),
-      ],
-      [
-        "Entregadores online",
-        client
-          .from("drivers")
-          .select("id", { count: "exact", head: true })
-          .eq("approval_status", "approved")
-          .eq("online", true)
-          .gte("last_seen_at", new Date(Date.now() - 90000).toISOString()),
-      ],
-      [
-        "Contas",
-        client
-          .from("profiles")
-          .select("id", { count: "exact", head: true })
-          .is("deleted_at", null),
-      ],
-      [
-        "Produtos activos",
-        client
-          .from("products")
-          .select("id", { count: "exact", head: true })
-          .eq("active", true),
-      ],
-    ];
-    const results = await Promise.all(
-      specs.map(async ([name, query]) => {
-        const result = await query;
-        checked(result);
-        return [name, result.count];
-      }),
-    );
-    if (version !== generation) return;
-    $("metrics").replaceChildren(
-      ...results.map(([name, count]) => {
-        const card = node("div");
-        card.className = "metric";
-        card.append(node("span", name), node("strong", count));
-        return card;
-      }),
-    );
-  } else {
-    const section = sections[tab];
-    let query = client
-      .from(tab)
-      .select(section.columns.join(","), { count: "exact" })
-      .order(tab === "products" || tab === "zones" ? "id" : "created_at", {
-        ascending: false,
-      })
-      .range(page * pageSize, (page + 1) * pageSize - 1);
-    if ($("filter").value) query = query.eq(section.filter, $("filter").value);
-    const search = $("search").value.trim();
-    if (search) {
-      if (section.search === "id") {
-        if (
-          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-            search,
-          )
-        ) {
-          notify("Introduza o identificador completo do pedido.");
-          return;
-        }
-        query = query.eq("id", search);
-      } else
-        query = query.ilike(
-          section.search,
-          `%${search.replace(/[\\%_]/g, "\\$&")}%`,
-        );
-    }
-    const result = await query;
-    checked(result);
-    if (version !== generation) return;
-    rows = result.data;
-    total = result.count;
-    $("thead").replaceChildren();
-    const head = node("tr");
-    for (const name of [...section.headers, "Acções"])
-      head.append(node("th", name));
-    $("thead").append(head);
-    $("tbody").replaceChildren();
-    for (const row of rows) {
-      const tr = node("tr");
-      for (const key of section.columns)
-        tr.append(node("td", display(row[key], key)));
-      const cell = node("td");
-      const button = node(
-        "button",
-        tab === "products" || tab === "zones" ? "Editar" : "Ver detalhes",
-      );
-      button.onclick = () => action(() => detail(row));
-      cell.append(button);
-      tr.append(cell);
-      $("tbody").append(tr);
-    }
-    if (!rows.length) {
-      const tr = node("tr"),
-        td = node("td", "Nenhum registo encontrado.");
-      td.colSpan = section.columns.length + 1;
-      tr.append(td);
-      $("tbody").append(tr);
-    }
-    $("count").textContent = `${total} registos`;
-    $("page").textContent =
-      `Página ${page + 1} de ${Math.max(1, Math.ceil(total / pageSize))}`;
-    $("previous").disabled = page === 0;
-    $("next").disabled = (page + 1) * pageSize >= total;
-  }
-  $("updated").textContent =
-    `Actualizado às ${new Date().toLocaleTimeString("pt-PT")}`;
+  if (tab === "overview") await showOverview(version);
+  else await showRecords(version);
+  if (version === generation && authorized) $("updated").textContent = `Actualizado: ${formatTime(Date.now())} (Angola)`;
 }
 function openDialog(title) {
   $("dialog-title").textContent = title;
   $("fields").replaceChildren();
   saveAction = null;
   $("save").hidden = true;
-  $("dialog").showModal();
+  $("dialog-message").hidden = true;
+  if (!$("dialog").open) $("dialog").showModal();
 }
 $("close").onclick = () => {
   if (!saving) $("dialog").close();
@@ -479,18 +525,20 @@ $("create").onclick = () => {
 function detailLine(label, value) {
   $("fields").append(node("p", `${label} — ${value ?? "—"}`));
 }
-function detailButton(label, callback) {
+function detailButton(label, callback, cssClass = "") {
   const button = node("button", label);
   button.type = "button";
+  button.className = cssClass;
   button.onclick = () => action(callback);
   $("fields").append(button);
 }
-async function detail(row) {
-  if (tab === "products" || tab === "zones") {
+async function detail(row, view = tab) {
+  if (!authorized) return;
+  if (view === "products" || view === "zones") {
     editRecord(row);
     return;
   }
-  if (tab === "drivers") {
+  if (view === "drivers") {
     const driver = checked(
       await client
         .from("drivers")
@@ -507,6 +555,7 @@ async function detail(row) {
         .eq("id", row.id)
         .single(),
     );
+    if (!authorized) return;
     openDialog(profile.name || "Entregador");
     detailLine("Telefone", profile.phone);
     detailLine("BI", driver.identity_number);
@@ -530,6 +579,7 @@ async function detail(row) {
         const result = checked(
           await client.storage.from(bucket).createSignedUrl(path, 60),
         );
+        if (!authorized || !$("dialog").open) return;
         const link = node("a", `Abrir ${label} (válido durante 60 segundos)`);
         link.href = result.signedUrl;
         link.target = "_blank";
@@ -577,36 +627,97 @@ async function detail(row) {
         notify("Decisão guardada.");
       };
       detailButton("Aprovar", () => decide("approved"));
-      detailButton("Rejeitar", () => decide("rejected"));
+      detailButton("Rejeitar", () => decide("rejected"), "danger-action");
     }
-  } else if (tab === "profiles") {
+  } else if (view === "profiles") {
+    const detail = checked(await client.rpc("admin_account_detail", {p_user_id: row.id}));
+    if (!authorized) return;
     openDialog(row.name || "Conta");
     detailLine("Identificador", row.id);
+    detailLine("Email", row.email);
     detailLine("Telefone", row.phone);
-    detailLine("Tipo", display(row.role, "role"));
-    if (row.id !== currentUser.id)
-      detailButton(row.is_blocked ? "Desbloquear" : "Bloquear", async () => {
-        if (!confirm("Confirmar a alteração do acesso desta conta?")) return;
-        checked(
-          await client.rpc("admin_manage_user", {
-            p_user_id: row.id,
-            p_action: row.is_blocked ? "unblock" : "block",
-          }),
-        );
+    detailLine("Perfil", display(row.role, "role"));
+    detailLine("Estado", display(row.state, "state"));
+    detailLine("Último acesso", row.last_sign_in_at ? formatTime(row.last_sign_in_at) : "Sem registo");
+    if (row.id !== currentUser?.id) {
+      const blocked = row.state === "blocked";
+      const motive = field("block_reason", blocked ? "Motivo do desbloqueio" : "Motivo do bloqueio", "");
+      motive.maxLength = 500;
+      detailButton(blocked ? "Desbloquear" : "Bloquear", async () => {
+        const reason = motive.value.trim();
+        if (!reason) { notify("Indique o motivo da alteração de acesso."); motive.focus(); return; }
+        if (!confirm(blocked ? "Desbloquear esta conta?" : "Bloquear esta conta?")) return;
+        if (checked(await client.rpc("admin_manage_user", {p_user_id: row.id,
+          p_action: blocked ? "unblock" : "block", p_reason: reason})) !== true) {
+          throw new Error("access_not_updated");
+        }
         $("dialog").close();
         await load();
         notify("Acesso actualizado.");
-      });
+      }, blocked ? "secondary" : "danger-action");
+    }
+    $("fields").append(node("h3", "Histórico administrativo recente"));
+    const audit = node("ol");
+    audit.className = "event-list";
+    const auditLabel = {approve_driver: "Entregador aprovado", reject_driver: "Cadastro rejeitado",
+      block_user: "Conta bloqueada", unblock_user: "Conta desbloqueada", update_catalog: "Catálogo actualizado", send_message: "Mensagem enviada", delete_user: "Conta eliminada"};
+    for (const event of [...(detail.audit || [])].sort((a,b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
+      const li = node("li");
+      li.append(node("strong", auditLabel[event.action] || event.action),
+        node("p", [formatTime(event.created_at), event.admin_id && `Admin: ${event.admin_id}`, event.reason].filter(Boolean).join(" · ")));
+      audit.append(li);
+    }
+    if (!audit.children.length) audit.append(node("li", "Sem acções registadas."));
+    $("fields").append(audit, node("h3", "Mensagens individuais"));
+    const history = node("ol");
+    history.className = "event-list messages-history";
+    const renderMessages = (messages) => {
+      history.replaceChildren();
+      for (const msg of [...(messages || [])].sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+        const li = node("li");
+        li.append(node("p", msg.body),
+          node("small", msg.read_at ? `Lida: ${formatTime(msg.read_at)} · Enviada: ${formatTime(msg.created_at)}`
+            : `Enviada: ${formatTime(msg.created_at)}`));
+        history.append(li);
+      }
+      if (!history.children.length) history.append(node("li", "Sem mensagens."));
+    };
+    renderMessages(detail.messages);
+    $("fields").append(history);
+    if (row.state === "blocked" || !["customer", "driver"].includes(row.role)) {
+      $("fields").append(node("p", "Só é possível enviar mensagens a clientes e entregadores não bloqueados."));
+      return;
+    }
+    const wrapper = node("label", "Nova mensagem no app");
+    const body = node("textarea");
+    body.name = "body";
+    body.rows = 4;
+    body.maxLength = 2000;
+    body.required = true;
+    wrapper.append(body);
+    $("fields").append(wrapper);
+    detailButton("Enviar mensagem", async () => {
+      const content = body.value.trim();
+      if (!content) { notify("Escreva uma mensagem antes de enviar."); body.focus(); return; }
+      checked(await client.rpc("admin_send_message", {p_user_id: row.id, p_body: content}));
+      body.value = "";
+      notify("Mensagem enviada.");
+      const latest = await client.rpc("admin_account_detail", {p_user_id: row.id});
+      if (!latest.error && authorized) renderMessages(latest.data.messages);
+      else if (authorized) notify("Mensagem enviada. Feche e volte a abrir para actualizar o histórico.");
+    });
   } else {
-    const order = checked(
-      await client
+    const [order, timeline] = await Promise.all([
+      client
         .from("orders")
         .select(
           "id,customer_id,driver_id,product_id,quantity,zone_id,address,gas_price,delivery_fee,total,payment_method,status,created_at,accepted_at,delivered_at",
         )
         .eq("id", row.id)
-        .single(),
-    );
+        .single().then(checked),
+      client.rpc("admin_order_timeline", {p_order_id: row.id}).then(checked),
+    ]);
+    if (!authorized) return;
     openDialog("Detalhes do pedido");
     const names = {
       id: "Pedido",
@@ -625,6 +736,15 @@ async function detail(row) {
       accepted_at: "Aceite",
       delivered_at: "Entregue",
     };
+    const title = node("h3", "Linha do tempo");
+    const list = node("ol");
+    list.className = "event-list timeline";
+    const eventLabels = {created: "Pedido criado", assigned: "Entregador atribuído", buying: "Em recolha", on_the_way: "Saiu para entrega", delivered: "Entregue", cancelled: "Cancelado", out_of_stock: "Sem stock"};
+    for (const event of [...(timeline || [])].sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
+      const li = node("li"); li.append(node("strong", eventLabels[event.event] || event.event), node("p", formatTime(event.created_at))); list.append(li);
+    }
+    if (!list.children.length) list.append(node("li", "Sem eventos com horário registado."));
+    $("fields").append(title, list, node("h3", "Dados do pedido"));
     for (const [key, value] of Object.entries(order))
       detailLine(
         names[key],
@@ -635,7 +755,8 @@ async function detail(row) {
   }
 }
 $("export").onclick = () => {
-  const columns = sections[tab].columns;
+  if (!authorized || !rows.length || !sections[tab]) return;
+  const columns = tab === "profiles" ? ["id", "name", "phone", "role", "state"] : sections[tab].columns;
   const escape = (value) =>
     '"' +
     String(value ?? "")
