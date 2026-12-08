@@ -1,3 +1,4 @@
+import '../../../shared/widgets/logout_button.dart';
 import '../../../core/services/driver_location_service.dart';
 import '../../../shared/widgets/motion.dart';
 
@@ -108,7 +109,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Entregas'),
-      actions: const [AppUpdateButton()],
+      actions: const [AppUpdateButton(), LogoutButton()],
     ),
     body: FutureBuilder(
       future: _dashboard,

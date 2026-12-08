@@ -15,13 +15,14 @@ class SupabaseAuthService {
   }
 
   Future<AuthResponse> signUpWithEmail({
+    bool isDriver = false,
     required String email,
     required String password,
   }) {
     return _client.auth.signUp(
       email: email,
       password: password,
-      data: {'name': email.split('@').first},
+      data: {'name': email.split('@').first, 'requested_driver': isDriver},
     );
   }
 
@@ -55,7 +56,7 @@ class SupabaseAuthService {
       await signOut();
       throw const AuthException('Esta conta está indisponível.');
     }
-    return profile['role'] == 'driver';
+    return profile['role'] == 'driver' || user.userMetadata?['requested_driver'] == true;
   }
 
   Future<void> signOut() => _client.auth.signOut();

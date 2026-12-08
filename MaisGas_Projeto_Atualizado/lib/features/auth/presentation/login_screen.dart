@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/mais_gas_button.dart';
 import '../../home/presentation/customer_main_screen.dart';
-import '../../home/presentation/vendor_main_screen.dart';
+import '../../auth/presentation/driver_registration_screen.dart';
 import 'account_type_screen.dart';
 import '../../../core/services/supabase_auth_service.dart';
 
@@ -195,10 +195,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _navigateToHome(bool isDriver) {
-    if (isDriver) {
+    if (isDriver || widget.isVendor) {
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const VendorMainScreen()),
+        MaterialPageRoute(builder: (_) => const DriverRegistrationScreen()),
         (route) => false,
       );
     } else {

@@ -1,0 +1,306 @@
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../shared/widgets/logout_button.dart';
+import '../../home/presentation/vendor_main_screen.dart';
+
+class DriverRegistrationScreen extends StatefulWidget {
+  const DriverRegistrationScreen({super.key});
+  @override
+  State<DriverRegistrationScreen> createState() =>
+      _DriverRegistrationScreenState();
+}
+
+class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _identity = TextEditingController();
+  final _plate = TextEditingController();
+  final _documents = <String, String>{};
+  final _client = Supabase.instance.client;
+  int _step = 0;
+  String _vehicle = 'car';
+  bool _trained = false;
+  bool _busy = false;
+  bool _loading = true;
+  String? _error;
+  Map<String, dynamic>? _driver;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final id = _client.auth.currentUser!.id;
+      final profile = await _client
+          .from('profiles')
+          .select('name,phone')
+          .eq('id', id)
+          .single();
+      final driver = await _client
+          .from('drivers')
+          .select('approval_status,rejection_reason')
+          .eq('id', id)
+          .maybeSingle();
+      if (!mounted) return;
+      _name.text = profile['name'] as String? ?? '';
+      _phone.text = profile['phone'] as String? ?? '';
+      setState(() {
+        _driver = driver;
+        _loading = false;
+        _error = null;
+      });
+      if (driver?['approval_status'] == 'approved') {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const VendorMainScreen()),
+        );
+      }
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _loading = false;
+          _error = 'Não foi possível consultar o cadastro. Tente novamente.';
+        });
+    }
+  }
+
+  Future<void> _upload(String kind) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) throw Exception('size');
+      final path =
+          '${_client.auth.currentUser!.id}/driver-docs/${DateTime.now().microsecondsSinceEpoch}-$kind';
+      await _client.storage
+          .from('private-delivery-files')
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              contentType: file.mimeType ?? 'image/jpeg',
+            ),
+          );
+      if (mounted) setState(() => _documents[kind] = path);
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _error = 'Não foi possível enviar a imagem. Escolha uma imagem até 10 MB e tente novamente.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _next() async {
+    if (_step == 0 && !_form.currentState!.validate()) return;
+    if (_step == 1 && _documents.length != 3) {
+      setState(() => _error = 'Envie os três documentos para continuar.');
+      return;
+    }
+    if (_step < 2) {
+      setState(() {
+        _step++;
+        _error = null;
+      });
+      return;
+    }
+    if (!_trained) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _client.rpc(
+        'submit_driver_application',
+        params: {
+          'p_name': _name.text.trim(),
+          'p_phone': _phone.text.trim(),
+          'p_plate': _plate.text.trim(),
+          'p_vehicle': _vehicle,
+          'p_identity': _identity.text.trim(),
+          'p_bi_path': _documents['bi'],
+          'p_licence_path': _documents['licence'],
+          'p_vehicle_path': _documents['vehicle'],
+          'p_training': _trained,
+        },
+      );
+      await _load();
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => _error = 'Não foi possível enviar o cadastro. Os documentos enviados continuam seleccionados. Tente novamente.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label,
+    int minimum, {
+    TextInputType? keyboard,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: TextFormField(
+      controller: controller,
+      keyboardType: keyboard,
+      decoration: InputDecoration(labelText: label),
+      validator: (value) => (value?.trim().length ?? 0) < minimum
+          ? 'Preencha $label correctamente.'
+          : null,
+    ),
+  );
+
+  @override
+  void dispose() {
+    for (final controller in [_name, _phone, _identity, _plate]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Cadastro de entregador'),
+      actions: const [LogoutButton()],
+    ),
+    body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              if (_error != null) ...[
+                Text(_error!),
+                TextButton(
+                  onPressed: _busy ? null : _load,
+                  child: const Text('Consultar cadastro novamente'),
+                ),
+              ],
+              if (_driver?['approval_status'] == 'pending') ...[
+                const Icon(Icons.hourglass_top, size: 56),
+                const Text('Cadastro enviado para aprovação'),
+                const Text(
+                  'A equipa vai verificar os seus dados e documentos. Poderá aceitar entregas depois da aprovação.',
+                ),
+                FilledButton(
+                  onPressed: _busy ? null : _load,
+                  child: const Text('Verificar aprovação'),
+                ),
+              ] else if (_driver?['approval_status'] != 'approved') ...[
+                if (_driver?['approval_status'] == 'rejected')
+                  Text(
+                    'Corrija o cadastro: ${_driver?['rejection_reason'] ?? 'Verifique os dados e documentos.'}',
+                  ),
+                Text('Passo ${_step + 1} de 3'),
+                if (_step == 0)
+                  Form(
+                    key: _form,
+                    child: Column(
+                      children: [
+                        _field(_name, 'Nome completo', 3),
+                        _field(
+                          _phone,
+                          'Telefone angolano (9 dígitos)',
+                          9,
+                          keyboard: TextInputType.phone,
+                        ),
+                        _field(_identity, 'Número do BI', 6),
+                        _field(_plate, 'Matrícula', 5),
+                        DropdownButtonFormField<String>(
+                          value: _vehicle,
+                          decoration: const InputDecoration(
+                            labelText: 'Veículo',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'car',
+                              child: Text('Carro'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'van',
+                              child: Text('Carrinha'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'tricycle',
+                              child: Text('Triciclo'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) setState(() => _vehicle = value);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_step == 1) ...[
+                  const Text(
+                    'Envie imagens legíveis. Os documentos ficam privados para verificação do cadastro.',
+                  ),
+                  for (final entry in {
+                    'bi': 'Bilhete de identidade',
+                    'licence': 'Carta de condução',
+                    'vehicle': 'Documento do veículo',
+                  }.entries)
+                    ListTile(
+                      title: Text(entry.value),
+                      subtitle: Text(
+                        _documents.containsKey(entry.key)
+                            ? 'Enviado'
+                            : 'Por enviar',
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.upload_file),
+                        onPressed: _busy ? null : () => _upload(entry.key),
+                      ),
+                    ),
+                ],
+                if (_step == 2) ...[
+                  const Text(
+                    'Como começar a entregar',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    '1. Aguarde a aprovação do cadastro.\n\n2. No painel Entregas, escolha a zona onde vai trabalhar.\n\n3. Autorize a localização e active a disponibilidade quando estiver pronto.\n\n4. Aceite um pedido e actualize o estado ao longo da entrega.\n\n5. Antes de concluir, verifique a válvula e o selo e registe a fotografia pedida.\n\n6. Desactive a disponibilidade quando terminar o trabalho.',
+                  ),
+                  CheckboxListTile(
+                    value: _trained,
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() => _trained = value ?? false),
+                    title: const Text(
+                      'Li as instruções e compreendi o funcionamento das entregas.',
+                    ),
+                  ),
+                ],
+                if (_step > 0)
+                  TextButton(
+                    onPressed: _busy ? null : () => setState(() => _step--),
+                    child: const Text('Voltar'),
+                  ),
+                FilledButton(
+                  onPressed: _busy || (_step == 2 && !_trained) ? null : _next,
+                  child: Text(
+                    _busy
+                        ? 'A guardar…'
+                        : _step == 2
+                        ? 'Enviar para aprovação'
+                        : 'Continuar',
+                  ),
+                ),
+              ],
+            ],
+          ),
+  );
+}

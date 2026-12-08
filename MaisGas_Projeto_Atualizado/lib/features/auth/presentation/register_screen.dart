@@ -1,3 +1,4 @@
+import 'driver_registration_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -44,6 +45,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final response = await SupabaseAuthService.instance.signUpWithEmail(
         email: email,
+        isDriver: widget.isVendor,
         password: password,
       );
       if (!mounted) return;
@@ -62,7 +64,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       } else {
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const CustomerMainScreen()),
+          MaterialPageRoute(builder: (_) => widget.isVendor ? const DriverRegistrationScreen() : const CustomerMainScreen()),
           (route) => false,
         );
       }
