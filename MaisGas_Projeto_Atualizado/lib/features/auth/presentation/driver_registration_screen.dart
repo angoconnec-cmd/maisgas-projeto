@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/contact_profile_service.dart';
+import '../../../core/services/driver_document_photo.dart';
 import '../../../shared/widgets/logout_button.dart';
 import '../../home/presentation/vendor_main_screen.dart';
 import '../../profile/presentation/account_profile_screen.dart';
@@ -28,6 +29,8 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   bool _trained = false;
   bool _busy = false;
   bool _loading = true;
+  String? _uploadingKind;
+  String? _photoError;
   String? _error;
   Map<String, dynamic>? _driver;
 
@@ -71,36 +74,57 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   }
 
   Future<void> _upload(String kind) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
-      _error = null;
+      _uploadingKind = kind;
+      _photoError = null;
     });
     try {
+      final user = _client.auth.currentUser;
+      if (user == null) throw const AuthException('Sessão necessária.');
       final file = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (bytes.length > 10 * 1024 * 1024) throw Exception('size');
-      final path =
-          '${_client.auth.currentUser!.id}/driver-docs/${DateTime.now().microsecondsSinceEpoch}-$kind';
+      if (file == null || !mounted) return;
+      if (await file.length() > maxDriverDocumentSelectionBytes) {
+        throw const FormatException('driver_photo_size');
+      }
+      final bytes = await prepareDriverDocumentPhoto(await file.readAsBytes());
+      if (!mounted) return;
+      final path = driverDocumentPath(
+        user.id,
+        DateTime.now().microsecondsSinceEpoch,
+        kind,
+      );
       await _client.storage
-          .from('private-delivery-files')
+          .from(driverDocumentBucket)
           .uploadBinary(
             path,
             bytes,
-            fileOptions: FileOptions(
-              contentType: file.mimeType ?? 'image/jpeg',
+            fileOptions: const FileOptions(
+              contentType: driverDocumentMimeType,
+              cacheControl: '0',
             ),
           );
       if (mounted) setState(() => _documents[kind] = path);
     } catch (error) {
-      if (mounted)
-        setState(
-          () => _error = isIncompleteContactProfile(error)
-              ? 'Complete a fotografia e o telefone do perfil e tente novamente.'
-              : 'Não foi possível enviar a imagem. Escolha uma imagem até 10 MB e tente novamente.',
-        );
+      if (!mounted) return;
+      final message = switch (error) {
+        AuthException() =>
+          'A sessão terminou. Volte a entrar e tente enviar a fotografia.',
+        FormatException(message: 'driver_photo_size') => 'A imagem é demasiado grande. Escolha uma fotografia com até 25 MB ou tire outra.',
+        FormatException(message: 'driver_photo_dimensions') =>
+          'Escolha uma fotografia legível, sem cortes e com tamanho normal.',
+        FormatException() => 'Não foi possível ler a imagem. Experimente uma fotografia JPG, PNG ou WebP.',
+        _ => 'Não foi possível enviar a fotografia. Verifique a ligação e tente novamente.',
+      };
+      setState(() => _photoError = message);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _uploadingKind = null;
+        });
+      }
     }
   }
 
@@ -112,8 +136,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   Future<void> _next() async {
     if (!_profileReady) {
       setState(
-        () => _error =
-            'Complete o nome, o telefone e a fotografia de perfil para continuar.',
+        () => _error = 'Complete o nome, o telefone e a fotografia de perfil para continuar.',
       );
       return;
     }
@@ -242,9 +265,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                                 : 'Completar perfil',
                           ),
                           subtitle: Text(
-                            _profileReady
-                                ? '$_name · $_phone'
-                                : 'Nome, telefone e fotografia são obrigatórios.',
+                            _profileReady ? '$_name · $_phone' : 'Nome, telefone e fotografia são obrigatórios.',
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: _busy ? null : _editProfile,
@@ -279,8 +300,10 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                   ),
                 if (_step == 1) ...[
                   const Text(
-                    'Envie imagens legíveis. Os documentos ficam privados para verificação do cadastro.',
+                    'Envie imagens legíveis em JPG, PNG ou WebP. As fotografias são ajustadas antes do envio e ficam privadas.',
                   ),
+                  if (_photoError != null)
+                    Semantics(liveRegion: true, child: Text(_photoError!)),
                   for (final entry in {
                     'bi': 'Bilhete de identidade',
                     'licence': 'Carta de condução',
@@ -289,11 +312,16 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                     ListTile(
                       title: Text(entry.value),
                       subtitle: Text(
-                        _documents.containsKey(entry.key)
+                        _uploadingKind == entry.key
+                            ? 'A preparar e enviar…'
+                            : _documents.containsKey(entry.key)
                             ? 'Enviado'
                             : 'Por enviar',
                       ),
                       trailing: IconButton(
+                        tooltip: _documents.containsKey(entry.key)
+                            ? 'Substituir fotografia'
+                            : 'Escolher fotografia',
                         icon: const Icon(Icons.upload_file),
                         onPressed: _busy ? null : () => _upload(entry.key),
                       ),
