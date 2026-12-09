@@ -102,9 +102,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Entrega em directo'), findsOneWidget);
       expect(opened, isEmpty);
-      await tester.tap(find.text('Explorar Moçâmedes no Google Maps'));
+      await tester.tap(find.text('Consultar Google Maps'));
       await tester.pumpAndSettle();
-      expect(opened.single, GoogleMapsLinks.explore);
+      expect(opened.single.path, '/consultar-mapa.html');
+      expect(opened.single.hasQuery, isFalse);
       expect(find.text('Entrega em directo'), findsOneWidget);
       latest = (point: origin, at: DateTime.now());
       await tester.pump(const Duration(seconds: 5));

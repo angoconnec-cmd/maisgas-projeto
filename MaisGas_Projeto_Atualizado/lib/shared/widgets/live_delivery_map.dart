@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -12,6 +13,8 @@ import '../../core/geo/namibe_region.dart';
 import '../../core/services/supabase_data_service.dart';
 import 'app_notice.dart';
 import 'dark_map_basemap.dart';
+import 'google_consultation_stub.dart'
+    if (dart.library.js_interop) 'google_consultation_web.dart';
 import 'namibe_map.dart';
 
 typedef DeliveryFix = ({LatLng point, DateTime at});
@@ -313,12 +316,24 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
     }
   }
 
+  Future<void> _consultGoogle() async {
+    final page = GoogleMapsLinks.consultationPage(web: kIsWeb, base: Uri.base);
+    if (kIsWeb && widget.openGoogleLink == null) {
+      try {
+        if (await showGoogleConsultation(context, page)) return;
+      } catch (_) {
+        // If an embedded view is unavailable, open the public consultation page.
+      }
+    }
+    if (mounted) await _openGoogle(page);
+  }
+
   Widget _googleExploreButton() => Align(
     alignment: Alignment.centerRight,
     child: TextButton.icon(
-      onPressed: () => _openGoogle(GoogleMapsLinks.explore),
-      icon: const Icon(Icons.open_in_new),
-      label: const Text('Explorar Moçâmedes no Google Maps'),
+      onPressed: _consultGoogle,
+      icon: const Icon(Icons.map_outlined),
+      label: const Text('Consultar Google Maps'),
     ),
   );
 
@@ -587,7 +602,7 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
                       ),
                   ],
                 ),
-              if (!widget.driverView && widget.showGoogleExplore)
+              if (widget.showGoogleExplore)
                 _googleExploreButton(),
             ],
           ),

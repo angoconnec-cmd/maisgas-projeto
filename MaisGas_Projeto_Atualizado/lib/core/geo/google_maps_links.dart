@@ -11,6 +11,12 @@ abstract final class GoogleMapsLinks {
     'query': 'Moçâmedes, Namibe, Angola',
   });
 
+  // Open the same public consultation page on web and on Android.
+  // The URL never carries an order ID, coordinates or session parameters.
+  static Uri consultationPage({required bool web, required Uri base}) => web
+      ? base.resolve('/consultar-mapa.html')
+      : Uri.https('maisgas-projeto.vercel.app', '/consultar-mapa.html');
+
   static Uri? directions(LatLng? destination) {
     final point = NamibeRegion.onlyInside(destination);
     if (point == null) return null;
