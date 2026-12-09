@@ -13,6 +13,8 @@ const _id = 'abcd1234-a000-4000-8000-123456789abc';
 class _Service extends Fake implements SupabaseDataService {
   bool online = false;
   bool available = true;
+  bool zoneHasOnlineDriver = true;
+  String? operatingZone = 'namibe';
   String approval = 'approved';
   String? stage;
   int acceptCalls = 0;
@@ -23,16 +25,28 @@ class _Service extends Fake implements SupabaseDataService {
   Future<Map<String, dynamic>> fetchDriver() async => {
     'approval_status': approval,
     'online': online,
-    'operating_zone_id': 'namibe',
+    'operating_zone_id': operatingZone,
   };
 
   @override
   Future<List<DeliveryZone>> fetchZones({bool activeOnly = true}) async => [
-    const DeliveryZone(id: 'namibe', name: 'Moçâmedes', deliveryFee: 1900),
+    if (!activeOnly || zoneHasOnlineDriver)
+      const DeliveryZone(id: 'namibe', name: 'Moçâmedes', deliveryFee: 1900),
   ];
 
   @override
-  Future<bool> setDriverOnline(bool value) async => online = value;
+  Future<bool> setDriverOnline(bool value) async {
+    zoneHasOnlineDriver = value;
+    online = value;
+    return true;
+  }
+
+  @override
+  Future<bool> setDriverZone(String id) async {
+    operatingZone = id;
+    return true;
+  }
+
   @override
   Future<bool> heartbeatDriver() async => true;
 
@@ -138,9 +152,8 @@ Future<void> _mount(
   await tester.pumpWidget(
     MaterialApp(
       builder: (_, child) => MediaQuery(
-        data: MediaQueryData.fromView(
-          tester.view,
-        ).copyWith(disableAnimations: reducedMotion),
+        data: MediaQueryData.fromView(tester.view)
+            .copyWith(disableAnimations: reducedMotion),
         child: child!,
       ),
       home: VendorMainScreen(
@@ -169,6 +182,25 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('the first driver can select a zone that is not yet in service', (
+    tester,
+  ) async {
+    final service = _Service()
+      ..zoneHasOnlineDriver = false
+      ..operatingZone = null;
+    await _mount(tester, service, _Contacts());
+    final dropdown = find.byType(DropdownButtonFormField<String>);
+    await Scrollable.ensureVisible(tester.element(dropdown), alignment: .4);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Moçâmedes');
+    expect(service.operatingZone, 'namibe');
+    expect(service.zoneHasOnlineDriver, isFalse);
+    await _tap(tester, 'Ficar disponível');
+    expect(service.zoneHasOnlineDriver, isTrue);
+    expect(find.text('À espera de pedidos'), findsOneWidget);
+  });
+
   testWidgets(
     'driver flow preserves contact scope, proof, retries, and confirmed history',
     (tester) async {

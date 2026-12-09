@@ -111,7 +111,7 @@ const sections = {
       "Província",
       "Taxa (Kz)",
       "Disponibilidade",
-      "Activa",
+      "Em serviço agora",
     ],
     search: "name",
     filters: [],
@@ -692,7 +692,9 @@ async function showRecords(version) {
     for (const key of section.columns) {
       const td = node("td");
       if (["status", "state", "approval_status"].includes(key)) td.append(statusCell(row[key]));
-      else td.textContent = display(row[key], key);
+      else if (tab === "zones" && key === "availability") {
+        td.textContent = ({available: "Disponível", low: "Limitada", unavailable: "Indisponível"})[row[key]] || "—";
+      } else td.textContent = display(row[key], key);
       tr.append(td);
     }
     const td = node("td");
@@ -922,7 +924,10 @@ function editRecord(row = {}) {
     field("province", "Província", row.province);
     field("delivery_fee", "Taxa de entrega em Kz", row.delivery_fee, "number");
   }
-  field("active", "Activo", row.active ?? false, "checkbox");
+  field("active", table === "zones" ? "Em serviço agora (estado temporário)" : "Activo", row.active ?? false, "checkbox");
+  if (table === "zones") {
+    $("fields").append(node("p", "Na província, escreva Namibe para as zonas desta operação. O estado «Em serviço agora» é recalculado conforme a zona tiver entregadores aprovados e disponíveis; pode voltar a Não sem apagar a zona."));
+  }
   $("save").hidden = false;
   saveAction = async (data) => {
     const payload = {
