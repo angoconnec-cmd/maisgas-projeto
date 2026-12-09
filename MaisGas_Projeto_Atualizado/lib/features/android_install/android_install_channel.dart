@@ -83,7 +83,10 @@ class SupabaseAndroidInstallChannel implements AndroidInstallChannel {
     if (user == null) throw StateError('signed in session required');
     final bytes = await _client.storage
         .from(androidInstallBucket)
-        .download('android.json');
+        .download(
+          'android.json',
+          cacheNonce: DateTime.now().microsecondsSinceEpoch.toString(),
+        );
     if (currentUser != user) throw StateError('session changed');
     return AndroidInstallRelease.parse(bytes);
   }
