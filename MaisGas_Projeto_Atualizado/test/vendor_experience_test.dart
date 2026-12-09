@@ -75,7 +75,12 @@ class _Service extends Fake implements SupabaseDataService {
     'total': 4300,
     'status': status,
     'products': {'name': 'Sonangol 6 kg'},
-    'address': {'street': 'Rua de teste 49', 'reference': 'Portão castanho'},
+    'address': {
+      'street': 'Rua de teste 49',
+      'reference': 'Portão castanho',
+      'lat': -15.1961,
+      'lng': 12.1522,
+    },
     'payment_method': 'cash',
     'created_at': '2026-12-09T11:00:00Z',
     'accepted_at': '2026-12-09T11:03:00Z',
@@ -247,6 +252,12 @@ void main() {
       await _tap(tester, 'Começar a preparar');
       await _tap(tester, 'Sair para entrega');
       expect(find.text('Partilhar GPS'), findsOneWidget);
+      await _tap(tester, 'Abrir navegação');
+      expect(find.text('Navegação no +Gás'), findsOneWidget);
+      expect(find.text('Rotas no Google Maps (externo)'), findsOneWidget);
+      expect(find.text('Referência: Portão castanho'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await _tap(tester, 'Confirmar entrega');
       await _tap(tester, 'Registar entrega');
       expect(find.text('Entrega ainda não confirmada'), findsOneWidget);

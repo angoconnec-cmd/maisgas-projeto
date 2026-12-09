@@ -1,3 +1,4 @@
+import '../../../core/geo/delivery_destination.dart';
 import '../../android_install/android_install_offer.dart';
 import '../../messages/presentation/admin_inbox_screen.dart';
 import '../../../shared/widgets/account_menu.dart';
@@ -176,7 +177,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               return Column(
                 children: [
                   LiveDeliveryMap(
-                    orderId: order['id'] as String,
+                    orderId: order['status'] == 'on_the_way'
+                        ? order['id'] as String
+                        : null,
+                    driverId: order['driver_id'] as String?,
+                    destination: deliveryDestination(order['address']),
                     compact: true,
                   ),
                   Card(

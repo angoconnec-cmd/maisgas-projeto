@@ -18,7 +18,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../orders/data/order_conversation_repository.dart';
 
 import '../../../core/services/supabase_data_service.dart';
-import '../../../core/geo/namibe_region.dart';
+import '../../../core/geo/delivery_destination.dart';
 import '../../../shared/widgets/live_delivery_map.dart';
 import '../../../shared/widgets/namibe_map.dart';
 import '../../support/presentation/support_screen.dart';
@@ -237,26 +237,28 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     return true;
   }
 
-  Future<void> _shareLocation(String id) async {
-    if (_busy) return;
+  Future<bool> _shareLocation(String id) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     try {
       await DriverLocationService.instance.start(id);
       if (!mounted) {
         await DriverLocationService.instance.stop();
-        return;
+        return false;
       }
       setState(() => _sharingId = id);
       _message(
         'Partilha iniciada. O mapa aparece quando recebermos uma posição.',
         tone: AppNoticeTone.success,
       );
+      return true;
     } catch (_) {
       if (mounted)
         _message(
           'Active a localização e permita o acesso ao GPS.',
           tone: AppNoticeTone.warning,
         );
+      return false;
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -641,15 +643,10 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
       'buying' => 1,
       _ => 2,
     };
-    final address = order['address'] as Map?;
+    final address = order['address'] is Map ? order['address'] as Map : null;
     final street = address?['street']?.toString().trim() ?? '';
     final reference = address?['reference']?.toString().trim() ?? '';
-    final lat = double.tryParse('${address?['lat']}');
-    final lng = double.tryParse('${address?['lng']}');
-    final destination =
-        lat == null || lng == null || !lat.isFinite || !lng.isFinite
-        ? null
-        : NamibeRegion.onlyInside(LatLng(lat, lng));
+    final destination = deliveryDestination(address);
     return [
       _Heading(orderStatusLabel(status), 'Pedido #${_ref(id)}'),
       _Panel(
@@ -720,7 +717,25 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
           child: OutlinedButton.icon(
             icon: const Icon(Icons.directions_outlined),
             label: const Text('Abrir navegação'),
-            onPressed: () => _navigate(destination),
+            onPressed: () => _open(
+              Scaffold(
+                appBar: AppBar(title: const Text('Navegação no +Gás')),
+                body: SafeArea(
+                  child: LiveDeliveryMap(
+                    destination: destination,
+                    street: street,
+                    reference: reference,
+                    driverView: true,
+                    fullscreen: true,
+                    showTiles: widget.showMapTiles,
+                    onOpenExternal: () => _navigate(destination),
+                    onShareLocation: stage == 2 && _sharingId != id
+                        ? () => _shareLocation(id)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       if (stage == 2) ...[
@@ -737,7 +752,11 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
         if (_sharingId == id)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: LiveDeliveryMap(orderId: id, compact: true),
+            child: LiveDeliveryMap(
+              orderId: id,
+              destination: destination,
+              compact: true,
+            ),
           ),
       ],
       const SizedBox(height: 10),

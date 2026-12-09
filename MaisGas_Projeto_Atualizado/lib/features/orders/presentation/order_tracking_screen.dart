@@ -1,3 +1,5 @@
+import '../../../core/geo/delivery_destination.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/supabase_data_service.dart';
@@ -120,7 +122,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           status: status,
           wasAccepted: order['accepted_at'] != null,
           total: order['total'],
-          map: onTheWay ? LiveDeliveryMap(orderId: widget.orderId) : null,
+          map: onTheWay
+              ? LiveDeliveryMap(
+                  orderId: widget.orderId,
+                  driverId: order['driver_id'] as String?,
+                  destination: deliveryDestination(order['address']),
+                )
+              : null,
           driver: order['driver_id'] == null
               ? null
               : TrackingDetailPanel(
