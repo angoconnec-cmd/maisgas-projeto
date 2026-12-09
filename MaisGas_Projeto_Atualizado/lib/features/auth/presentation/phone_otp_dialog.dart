@@ -5,6 +5,7 @@ import '../../../shared/widgets/motion.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/supabase_auth_service.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 Future<bool> runPhoneOtpFlow({
   required BuildContext context,
@@ -23,10 +24,12 @@ Future<bool> runPhoneOtpFlow({
       builder: (_) => _PhoneVerification(phone),
     );
     return verified ?? false;
-  } catch (error) {
+  } catch (_) {
     if (context.mounted)
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possivel enviar o SMS: $error')),
+      AppNotice.show(
+        context,
+        'Não foi possível enviar o SMS. Tenta novamente.',
+        tone: AppNoticeTone.error,
       );
     return false;
   }
@@ -67,7 +70,8 @@ class _VerificationState extends State<_PhoneVerification> {
       if (mounted)
         setState(() {
           attempt++;
-          error = 'Não foi possível verificar o código. Confira os dígitos e tente novamente.';
+          error =
+              'Não foi possível verificar o código. Confira os dígitos e tente novamente.';
           busy = false;
         });
     }

@@ -8,6 +8,7 @@ import '../../../shared/widgets/mais_gas_button.dart';
 import '../../home/presentation/customer_main_screen.dart';
 import 'login_screen.dart';
 import '../../../core/services/supabase_auth_service.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 class RegisterScreen extends StatefulWidget {
   final bool isVendor;
@@ -34,12 +35,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (!email.contains('@') || password.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Informe um email e uma senha com pelo menos 6 caracteres.',
-          ),
-        ),
+      AppNotice.show(
+        context,
+        'Informe um email e uma senha com pelo menos 6 caracteres.',
+        tone: AppNoticeTone.warning,
       );
       return;
     }
@@ -52,10 +51,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       if (!mounted) return;
       if (response.session == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Confirme o seu email antes de entrar.'),
-          ),
+        AppNotice.show(
+          context,
+          'Confirme o seu email antes de entrar.',
+          tone: AppNoticeTone.warning,
         );
         Navigator.pushReplacement(
           context,
@@ -74,10 +73,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
           (route) => false,
         );
       }
-    } catch (error) {
+    } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possivel criar a conta: $error')),
+        AppNotice.show(
+          context,
+          'Não foi possível criar a conta. Revê os dados e tenta novamente.',
+          tone: AppNoticeTone.error,
         );
     }
     if (mounted) setState(() => _isLoading = false);

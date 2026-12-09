@@ -12,6 +12,7 @@ import '../../auth/presentation/driver_registration_screen.dart';
 import 'account_type_screen.dart';
 import 'password_recovery_screen.dart';
 import '../../../core/services/supabase_auth_service.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 String loginErrorMessage(Object error) {
   if (error is AuthException) {
@@ -52,12 +53,10 @@ class _LoginScreenState extends State<LoginScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (!email.contains('@') || password.length < 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Informe um email e uma senha com pelo menos 6 caracteres.',
-          ),
-        ),
+      AppNotice.show(
+        context,
+        'Informe um email e uma senha com pelo menos 6 caracteres.',
+        tone: AppNoticeTone.warning,
       );
       return;
     }
@@ -71,9 +70,11 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) _navigateToHome(isDriver);
     } catch (error) {
       if (mounted)
-        ScaffoldMessenger.of(
+        AppNotice.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(loginErrorMessage(error))));
+          loginErrorMessage(error),
+          tone: AppNoticeTone.error,
+        );
     }
     if (mounted) setState(() => _isLoading = false);
   }
@@ -217,12 +218,10 @@ class _LoginScreenState extends State<LoginScreen> {
       // The website is also available by entering its address manually.
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Abra o site do +Gás no navegador para recuperar a senha.',
-          ),
-        ),
+      AppNotice.show(
+        context,
+        'Abra o site do +Gás no navegador para recuperar a senha.',
+        tone: AppNoticeTone.warning,
       );
     }
   }

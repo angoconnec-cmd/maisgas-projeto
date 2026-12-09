@@ -9,6 +9,7 @@ import '../../../core/geo/namibe_region.dart';
 import '../../../core/services/offline_street_lookup.dart';
 import '../../../core/services/supabase_data_service.dart';
 import 'address_location_picker.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 typedef SaveDeliveryAddress =
     Future<DeliveryAddress> Function({
@@ -271,9 +272,7 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
         longitude: point?.longitude,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Morada guardada')));
+      AppNotice.show(context, 'Morada guardada', tone: AppNoticeTone.success);
       Navigator.pop(context, address);
     } catch (_) {
       if (mounted) {

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/supabase_config.dart';
+import 'app_notice.dart';
 
 class AppUpdateButton extends StatefulWidget {
   const AppUpdateButton({super.key});
@@ -25,6 +26,7 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
   Future<void> _check() async {
     if (_busy) return;
     setState(() => _busy = true);
+    var tone = AppNoticeTone.error;
     var message = 'Não foi possível verificar a atualização. Tente novamente.';
     try {
       final current = await _channel.invokeMethod<int>('versionCode');
@@ -43,6 +45,7 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
       }
       if (version <= current) {
         message = 'Já tem a versão mais recente.';
+        tone = AppNoticeTone.success;
       } else if (mounted) {
         final accepted = await showDialog<bool>(
           context: context,
@@ -71,6 +74,9 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
           'sha256': sha256,
           'versionCode': version,
         });
+        tone = outcome == 'permission'
+            ? AppNoticeTone.warning
+            : AppNoticeTone.info;
         message = outcome == 'permission'
             ? 'Permita instalações a partir do +Gás e toque novamente em Atualizar.'
             : 'Confirme a instalação no Android para concluir a atualização.';
@@ -80,16 +86,14 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
     } on StorageException catch (error) {
       if (error.statusCode == '404' || error.error == 'not_found') {
         message = 'Ainda não há uma atualização publicada.';
+        tone = AppNoticeTone.info;
       }
     } catch (_) {
       // The action can be retried after a connection or manifest error.
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (mounted)
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+    if (mounted) AppNotice.show(context, message, tone: tone);
   }
 
   @override

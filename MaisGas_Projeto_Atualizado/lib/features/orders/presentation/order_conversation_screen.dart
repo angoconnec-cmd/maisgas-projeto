@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/order_conversation_repository.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 typedef OrderDialler = Future<bool> Function(Uri);
 
@@ -25,10 +26,10 @@ Future<void> _callCounterparty(
   }
   if (!context.mounted) return;
   if (phone == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('A chamada não está disponível para este pedido.'),
-      ),
+    AppNotice.show(
+      context,
+      'A chamada não está disponível para este pedido.',
+      tone: AppNoticeTone.warning,
     );
     return;
   }
@@ -57,12 +58,10 @@ Future<void> _callCounterparty(
               // Keep the selectable number available if no dialler is installed.
             }
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Não foi possível abrir o telefone neste dispositivo.',
-                  ),
-                ),
+              AppNotice.show(
+                context,
+                'Não foi possível abrir o telefone neste dispositivo.',
+                tone: AppNoticeTone.error,
               );
             }
           },

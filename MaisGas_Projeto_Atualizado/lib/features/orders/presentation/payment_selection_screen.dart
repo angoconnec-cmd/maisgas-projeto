@@ -7,6 +7,7 @@ import '../../../core/services/supabase_data_service.dart';
 import '../../home/presentation/addresses_screen.dart';
 import '../../profile/presentation/account_profile_screen.dart';
 import 'order_confirmation_screen.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 class PaymentSelectionScreen extends StatefulWidget {
   const PaymentSelectionScreen({
@@ -108,20 +109,18 @@ class _PaymentSelectionScreenState extends State<PaymentSelectionScreen> {
         if (!mounted) return;
         setState(() => _isSubmitting = false);
         if (profileSaved) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Perfil completo. Pode confirmar o pedido.'),
-            ),
+          AppNotice.show(
+            context,
+            'Perfil completo. Pode confirmar o pedido.',
+            tone: AppNoticeTone.success,
           );
         }
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Não foi possível confirmar. Consulte os seus pedidos antes de tentar novamente.',
-          ),
-        ),
+      AppNotice.show(
+        context,
+        'Não foi possível confirmar. Consulte os seus pedidos antes de tentar novamente.',
+        tone: AppNoticeTone.error,
       );
       setState(() => _isSubmitting = false);
     }

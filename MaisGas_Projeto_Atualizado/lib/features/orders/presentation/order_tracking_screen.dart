@@ -5,6 +5,7 @@ import '../../../shared/widgets/live_delivery_map.dart';
 import '../../support/presentation/support_screen.dart';
 import 'order_conversation_screen.dart';
 import 'order_tracking_view.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 export 'order_tracking_view.dart' show orderStatusLabel;
 
@@ -43,21 +44,19 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       if (rating == null || !mounted) return;
       final saved = await _service.rateOrder(widget.orderId, rating);
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              saved
-                  ? 'Avaliação guardada.'
-                  : 'Não foi possível guardar a avaliação.',
-            ),
-          ),
+        AppNotice.show(
+          context,
+          saved
+              ? 'Avaliação guardada.'
+              : 'Não foi possível guardar a avaliação.',
+          tone: saved ? AppNoticeTone.success : AppNoticeTone.warning,
         );
     } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível guardar a avaliação.'),
-          ),
+        AppNotice.show(
+          context,
+          'Não foi possível guardar a avaliação.',
+          tone: AppNoticeTone.error,
         );
     } finally {
       if (mounted) setState(() => _ratingInProgress = false);

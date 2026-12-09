@@ -15,6 +15,7 @@ import '../../../shared/widgets/app_update_button.dart';
 import '../../orders/presentation/order_conversation_screen.dart';
 import '../../orders/presentation/order_tracking_screen.dart';
 import '../../profile/presentation/account_profile_screen.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 class VendorMainScreen extends StatefulWidget {
   const VendorMainScreen({super.key});
@@ -107,15 +108,16 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     }
   }
 
-  void _message(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text, {AppNoticeTone tone = AppNoticeTone.error}) =>
+      AppNotice.show(context, text, tone: tone);
 
   Future<bool> _deliver(String orderId) async {
     final delivered = await showDialog<bool>(
       context: context,
       builder: (_) => _DeliveryDialog(orderId: orderId),
     );
-    if (mounted && delivered == true) _message('✓ Entrega concluída');
+    if (mounted && delivered == true)
+      _message('Entrega concluída.', tone: AppNoticeTone.success);
     return delivered ?? true;
   }
 
@@ -237,11 +239,13 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                       if (mounted)
                         _message(
                           'GPS ativo. A notificação indica a partilha durante a entrega.',
+                          tone: AppNoticeTone.success,
                         );
                     } catch (_) {
                       if (mounted)
                         _message(
                           'Ative o GPS e permita o acesso à localização.',
+                          tone: AppNoticeTone.warning,
                         );
                     }
                   },
@@ -415,7 +419,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         photo == null ||
         !RegExp(r'^\d{4}$').hasMatch(code)) {
       setState(
-        () => _error = 'Confirme a válvula e o selo, tire uma foto e introduza o código de 4 dígitos.',
+        () => _error =
+            'Confirme a válvula e o selo, tire uma foto e introduza o código de 4 dígitos.',
       );
       return;
     }
@@ -449,7 +454,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     } catch (_) {
       if (mounted)
         setState(
-          () => _error = 'Não foi possível concluir a entrega. Atualize o pedido antes de tentar novamente.',
+          () => _error =
+              'Não foi possível concluir a entrega. Atualize o pedido antes de tentar novamente.',
         );
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/services/contact_profile_service.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 Future<bool> openProfileEditor(BuildContext context) async =>
     await Navigator.of(context).push<bool>(
@@ -128,9 +129,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
       );
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Perfil guardado.')));
+      AppNotice.show(context, 'Perfil guardado.', tone: AppNoticeTone.success);
       Navigator.of(context).pop(true);
     } catch (_) {
       if (mounted) {

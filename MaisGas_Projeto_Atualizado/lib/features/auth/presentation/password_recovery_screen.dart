@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -5,8 +7,7 @@ import '../../../core/services/supabase_auth_service.dart';
 
 const recoveryWebAddress = 'https://maisgas-projeto.vercel.app/?recuperar=1';
 const _recoveryConfirmation =
-    'Se existir uma conta com este e-mail, aguarde a mensagem de recuperação. '
-    'Verifique o spam e abra a ligação no mesmo navegador onde fez o pedido.';
+    'Se existir uma conta com este e-mail, receberá uma mensagem de recuperação.';
 
 // Keep responses uniform, including provider errors, so this screen cannot
 // reveal whether any particular address has a registered account.
@@ -30,23 +31,34 @@ class PasswordRecoveryRequestScreen extends StatefulWidget {
 class _PasswordRecoveryRequestScreenState
     extends State<PasswordRecoveryRequestScreen> {
   late final _email = TextEditingController(text: widget.initialEmail);
+  final _resendTimers = <String, Timer>{};
+  String? _requestedEmail;
   bool _busy = false;
-  bool _requested = false;
   String? _error;
 
   @override
   void dispose() {
+    for (final timer in _resendTimers.values) {
+      timer.cancel();
+    }
     _email.dispose();
     super.dispose();
   }
 
-  Future<void> _request() async {
-    final address = _email.text.trim();
-    if (_busy || _requested) return;
+  Future<void> _request({String? resendAddress}) async {
+    if (_busy) return;
+    final address = resendAddress ?? _email.text.trim();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(address)) {
       setState(() => _error = 'Introduza um e-mail válido.');
       return;
     }
+    final cooldownKey = address.toLowerCase();
+    if (_resendTimers.containsKey(cooldownKey)) {
+      // Returning to the form and submitting the same address does not resend.
+      setState(() => _requestedEmail = address);
+      return;
+    }
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
@@ -55,46 +67,197 @@ class _PasswordRecoveryRequestScreenState
       await (widget.sendRecovery ??
           SupabaseAuthService.instance.requestPasswordRecovery)(address);
     } catch (_) {
-      // Retain the neutral confirmation for all outcomes.
+      // Retain the neutral confirmation, and the same retry UI, for all outcomes.
     } finally {
       if (mounted) {
+        _resendTimers[cooldownKey] = Timer(const Duration(minutes: 1), () {
+          setState(() => _resendTimers.remove(cooldownKey));
+        });
         setState(() {
           _busy = false;
-          _requested = true;
+          _requestedEmail = address;
         });
       }
     }
   }
 
+  void _edit() {
+    final address = _requestedEmail!;
+    _email.value = TextEditingValue(
+      text: address,
+      selection: TextSelection.collapsed(offset: address.length),
+    );
+    setState(() {
+      _requestedEmail = null;
+      _error = null;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => _RecoveryPage(
-    title: 'Recuperar senha',
-    children: [
-      if (_requested)
-        const Text(_recoveryConfirmation, key: Key('recovery-confirmation'))
-      else ...[
-        const Text('Indique o e-mail usado para criar a conta +Gás.'),
-        const SizedBox(height: 18),
-        TextField(
-          controller: _email,
-          enabled: !_busy,
-          keyboardType: TextInputType.emailAddress,
-          autofillHints: const [AutofillHints.email],
-          decoration: InputDecoration(labelText: 'E-mail', errorText: _error),
+  Widget build(BuildContext context) {
+    final address = _requestedEmail;
+    final reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    return _RecoveryPage(
+      title: 'Recuperar senha',
+      children: [
+        AnimatedSwitcher(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          // Only the incoming view participates in layout and keyboard navigation.
+          layoutBuilder: (currentChild, _) =>
+              currentChild ?? const SizedBox.shrink(),
+          child: address == null
+              ? Column(
+                  key: const ValueKey('recovery-form'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Indique o e-mail usado para criar a conta +Gás.',
+                    ),
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: _email,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _request(),
+                      decoration: InputDecoration(
+                        labelText: 'E-mail',
+                        errorText: _error,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _busy ? null : _request,
+                      child: Text(
+                        _busy ? 'A processar…' : 'Pedir ligação de recuperação',
+                      ),
+                    ),
+                  ],
+                )
+              : _RecoveryNextSteps(
+                  key: const ValueKey('recovery-next-steps'),
+                  email: address,
+                  busy: _busy,
+                  waiting: _resendTimers.containsKey(address.toLowerCase()),
+                  onEdit: _edit,
+                  onResend: () => _request(resendAddress: address),
+                ),
+        ),
+        if (widget.onBackToLogin case final goBack?)
+          TextButton(
+            onPressed: _busy ? null : goBack,
+            child: const Text('Voltar a entrar'),
+          ),
+      ],
+    );
+  }
+}
+
+class _RecoveryNextSteps extends StatelessWidget {
+  const _RecoveryNextSteps({
+    super.key,
+    required this.email,
+    required this.busy,
+    required this.waiting,
+    required this.onEdit,
+    required this.onResend,
+  });
+  final String email;
+  final bool busy;
+  final bool waiting;
+  final VoidCallback onEdit;
+  final VoidCallback onResend;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEFE3),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Padding(
+                      padding: EdgeInsets.all(10),
+                      child: Icon(
+                        Icons.mark_email_unread_outlined,
+                        color: Color(0xFF994100),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Semantics(
+                  header: true,
+                  liveRegion: true,
+                  child: Text(
+                    'Verifique o seu e-mail',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(email, style: theme.textTheme.titleSmall),
+                const SizedBox(height: 4),
+                const Text(
+                  _recoveryConfirmation,
+                  key: Key('recovery-confirmation'),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  '1. Abra a caixa de entrada e procure uma mensagem do +Gás.',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '2. Se não encontrar a mensagem, verifique a pasta Spam ou Lixo electrónico.',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '3. Abra a ligação mais recente no mesmo navegador onde fez o pedido.',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '4. Escolha uma nova senha e volte a entrar no +Gás.',
+                ),
+              ],
+            ),
+          ),
         ),
         const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _busy ? null : _request,
-          child: Text(_busy ? 'A processar…' : 'Pedir ligação de recuperação'),
+        OutlinedButton(
+          onPressed: busy || waiting ? null : onResend,
+          child: Text(busy ? 'A processar…' : 'Pedir nova ligação'),
+        ),
+        if (waiting)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              'Aguarde 1 minuto antes de pedir uma nova ligação.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        TextButton(
+          onPressed: busy ? null : onEdit,
+          child: const Text('Alterar e-mail'),
         ),
       ],
-      if (widget.onBackToLogin case final goBack?)
-        TextButton(
-          onPressed: _busy ? null : goBack,
-          child: const Text('Voltar a entrar'),
-        ),
-    ],
-  );
+    );
+  }
 }
 
 /// Only opened after a verified PASSWORD_RECOVERY event, not simply a URL

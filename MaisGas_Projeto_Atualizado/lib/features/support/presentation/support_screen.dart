@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/support_repository.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 class SupportScreen extends StatefulWidget {
   const SupportScreen({
@@ -208,8 +209,10 @@ class _SupportScreenState extends State<SupportScreen> {
         _body.clear();
       });
       _open(id);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pedido de apoio enviado à equipa.')),
+      AppNotice.show(
+        context,
+        'Pedido de apoio enviado à equipa.',
+        tone: AppNoticeTone.success,
       );
     } catch (error) {
       if (_sameContext(expected)) {

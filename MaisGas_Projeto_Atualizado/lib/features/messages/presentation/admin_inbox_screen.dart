@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 class AdminInboxButton extends StatelessWidget {
   const AdminInboxButton({super.key});
@@ -222,12 +223,10 @@ class _AdminInboxScreenState extends State<AdminInboxScreen> {
       }
       await detail;
       if (mounted && !_sessionEnded && readFailed) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Não foi possível confirmar a leitura. Abre a mensagem de novo.',
-            ),
-          ),
+        AppNotice.show(
+          context,
+          'Não foi possível confirmar a leitura. Abre a mensagem de novo.',
+          tone: AppNoticeTone.error,
         );
       }
     } finally {

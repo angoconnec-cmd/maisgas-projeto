@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/supabase_auth_service.dart';
 import '../../core/services/driver_location_service.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import 'app_notice.dart';
 
 class LogoutButton extends StatefulWidget {
   const LogoutButton({super.key});
@@ -26,10 +27,10 @@ class _LogoutButtonState extends State<LogoutButton> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Não foi possível sair. Tente novamente.'),
-          ),
+        AppNotice.show(
+          context,
+          'Não foi possível sair. Tente novamente.',
+          tone: AppNoticeTone.error,
         );
       }
     } finally {

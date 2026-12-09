@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/services/google_auth_service.dart';
+import '../../../shared/widgets/app_notice.dart';
 
 class GoogleSignInButton extends StatefulWidget {
   const GoogleSignInButton({
@@ -44,12 +45,10 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
       if (mounted) {
         setState(() => _busy = false);
         if (!started) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Não foi possível abrir o Google. Tente novamente ou use o e-mail.',
-              ),
-            ),
+          AppNotice.show(
+            context,
+            'Não foi possível abrir o Google. Tente novamente ou use o e-mail.',
+            tone: AppNoticeTone.error,
           );
         }
       }
