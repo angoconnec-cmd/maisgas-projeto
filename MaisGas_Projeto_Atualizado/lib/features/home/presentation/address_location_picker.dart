@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/geo/namibe_region.dart';
 import '../../../core/services/offline_street_lookup.dart';
 import '../../../shared/widgets/dark_map_basemap.dart';
+import '../../../shared/widgets/namibe_map.dart';
 
-typedef PickAddressPoint = Future<LatLng?> Function(
-  BuildContext context,
-  AddressFix? gps,
-  LatLng? pin,
-);
+typedef PickAddressPoint =
+    Future<LatLng?> Function(
+      BuildContext context,
+      AddressFix? gps,
+      LatLng? pin,
+    );
 
 class AddressLocationPicker extends StatefulWidget {
   const AddressLocationPicker({
@@ -37,18 +40,18 @@ class AddressLocationPicker extends StatefulWidget {
 }
 
 class _AddressLocationPickerState extends State<AddressLocationPicker> {
-  static const _namibe = LatLng(-15.1961, 12.1522);
-  static const _luanda = LatLng(-8.8383, 13.2344);
   late final _map = MapController();
-  late LatLng? _selected = widget.pin;
+  late LatLng? _selected = NamibeRegion.onlyInside(widget.pin);
+  bool _outsideTap = false;
   bool _mapReady = false;
-  LatLng? get _gpsPoint {
+  LatLng? get _rawGpsPoint {
     final gps = widget.gps;
     return gps == null ? null : LatLng(gps.latitude, gps.longitude);
   }
 
   double get _initialZoom {
-    if (widget.pin != null) return 17;
+    if (_selected != null) return 17;
+    if (NamibeRegion.onlyInside(_rawGpsPoint) == null) return 14;
     final accuracy = widget.gps?.accuracy ?? double.infinity;
     if (accuracy <= 45) return 17;
     if (accuracy <= 400) return 15;
@@ -65,14 +68,25 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
     if (!_mapReady) return;
     _map.move(
       _map.camera.center,
-      (_map.camera.zoom + delta).clamp(3.0, 19.0).toDouble(),
+      (_map.camera.zoom + delta)
+          .clamp(NamibeRegion.minZoom, NamibeRegion.maxZoom)
+          .toDouble(),
     );
+  }
+
+  void _selectPoint(LatLng point) {
+    final valid = NamibeRegion.contains(point);
+    setState(() {
+      _outsideTap = !valid;
+      if (valid) _selected = point;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme;
-    final gps = _gpsPoint;
+    final rawGps = _rawGpsPoint;
+    final gps = NamibeRegion.onlyInside(rawGps);
     final accuracy = widget.gps?.accuracy ?? 0;
     return AlertDialog(
       title: const Text('Marcar ponto no mapa'),
@@ -85,20 +99,22 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _selected == null
+              _outsideTap
+                  ? 'Escolha um ponto dentro da província do Namibe.'
+                  : _selected == null
                   ? 'Aproxime o mapa e toque no local da entrega. O círculo do GPS é apenas uma estimativa.'
                   : 'Ponto marcado. Confirme se o marcador está no local da entrega.',
             ),
+            if (rawGps != null && gps == null)
+              const Text('O GPS indicou uma posição fora do Namibe.'),
             Wrap(
               spacing: 6,
               children: [
                 TextButton(
-                  onPressed: _mapReady ? () => _map.move(_namibe, 14) : null,
-                  child: const Text('Namibe'),
-                ),
-                TextButton(
-                  onPressed: _mapReady ? () => _map.move(_luanda, 14) : null,
-                  child: const Text('Luanda'),
+                  onPressed: _mapReady
+                      ? () => _map.move(NamibeRegion.city, 14)
+                      : null,
+                  child: const Text('Centrar no Namibe'),
                 ),
                 if (gps != null)
                   TextButton(
@@ -118,24 +134,16 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    FlutterMap(
-                      mapController: _map,
-                      options: MapOptions(
-                        initialCenter: _selected ?? gps ?? _namibe,
-                        initialZoom: _initialZoom,
-                        minZoom: 3,
-                        maxZoom: 19,
-                        backgroundColor: DarkMapBasemap.background,
-                        interactionOptions: const InteractionOptions(
-                          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                        ),
-                        onMapReady: () {
-                          if (mounted) setState(() => _mapReady = true);
-                        },
-                        onTap: (_, point) => setState(() => _selected = point),
-                      ),
-                      children: [
-                        DarkMapBasemap(showTiles: widget.showTiles),
+                    NamibeMap(
+                      controller: _map,
+                      center: _selected ?? gps,
+                      zoom: _initialZoom,
+                      showTiles: widget.showTiles,
+                      onMapReady: () {
+                        if (mounted) setState(() => _mapReady = true);
+                      },
+                      onPointTap: _selectPoint,
+                      layers: [
                         if (gps != null &&
                             accuracy.isFinite &&
                             accuracy > 0 &&
@@ -217,7 +225,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
               child: TextButton.icon(
                 icon: const Icon(Icons.add_location_alt_outlined),
                 onPressed: _mapReady
-                    ? () => setState(() => _selected = _map.camera.center)
+                    ? () => _selectPoint(_map.camera.center)
                     : null,
                 label: const Text('Marcar no centro do mapa'),
               ),

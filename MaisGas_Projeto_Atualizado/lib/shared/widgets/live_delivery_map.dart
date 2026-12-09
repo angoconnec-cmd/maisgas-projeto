@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../core/geo/namibe_region.dart';
 import 'dark_map_basemap.dart';
+import 'namibe_map.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -28,7 +30,7 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
   Timer? timer;
   LatLng? point, previous;
   DateTime? updated;
-  bool loading = false, failed = false;
+  bool loading = false, failed = false, outsideNamibe = false;
   @override
   void initState() {
     super.initState();
@@ -46,6 +48,7 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
       point = null;
       previous = null;
       updated = null;
+      outsideNamibe = false;
       fetch();
     }
   }
@@ -70,8 +73,18 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
           (row['latitude'] as num).toDouble(),
           (row['longitude'] as num).toDouble(),
         );
+        if (!NamibeRegion.contains(next)) {
+          setState(() {
+            point = previous = null;
+            updated = null;
+            outsideNamibe = true;
+            failed = false;
+          });
+          return;
+        }
         final first = point == null;
         setState(() {
+          outsideNamibe = false;
           previous = point ?? next;
           point = next;
           updated = DateTime.tryParse(row['updated_at'] as String);
@@ -113,15 +126,11 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
         borderRadius: BorderRadius.circular(20),
         child: Stack(
           children: [
-            FlutterMap(
-              mapController: map,
-              options: MapOptions(
-                initialCenter: point ?? const LatLng(-15.1961, 12.1522),
-                initialZoom: 13,
-                backgroundColor: DarkMapBasemap.background,
-              ),
-              children: [
-                const DarkMapBasemap(),
+            NamibeMap(
+              controller: map,
+              center: point,
+              zoom: 13,
+              layers: [
                 if (point != null)
                   TweenAnimationBuilder<double>(
                     key: ValueKey(updated),
@@ -170,6 +179,8 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
                   child: Text(
                     failed
                         ? 'Ligação interrompida. A tentar novamente.'
+                        : outsideNamibe
+                        ? 'Localização do entregador fora do Namibe'
                         : point == null
                         ? widget.orderId == null
                               ? 'Mapa do Namibe · Explorar'

@@ -289,6 +289,25 @@ void main() {
     expect(address?.longitude, pin.longitude);
   });
 
+  testWidgets('ignores an accurate GPS fix outside Namibe', (tester) async {
+    var streetCalls = 0;
+    await tester.pumpWidget(
+      testDialog(
+        capture: () async =>
+            (latitude: -8.8383, longitude: 13.2344, accuracy: 9.0),
+        suggest: (_) async {
+          streetCalls++;
+          return 'Rua fora da província';
+        },
+      ),
+    );
+    await tester.tap(find.text('Usar a minha localização'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('posição fora do Namibe'), findsOneWidget);
+    expect(find.text('Retirar ponto GPS'), findsNothing);
+    expect(streetCalls, 0);
+  });
+
   testWidgets('picker requires deliberate selection on a mobile-width screen', (
     tester,
   ) async {

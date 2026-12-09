@@ -8,13 +8,13 @@ import 'package:mais_gas/shared/widgets/dark_map_basemap.dart';
 void main() {
   test('the enhanced street colour contrasts on the navy base', () {
     final street = Color.alphaBlend(
-      DarkMapBasemap.street.withValues(alpha: .86),
+      DarkMapBasemap.street.withValues(alpha: .9),
       DarkMapBasemap.background,
     );
     final contrast =
         (street.computeLuminance() + .05) /
         (DarkMapBasemap.background.computeLuminance() + .05);
-    expect(contrast, greaterThan(3));
+    expect(contrast, greaterThan(5.5));
   });
 
   testWidgets('real Namibe streets render without external map tiles', (

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../core/geo/namibe_region.dart';
 import '../../core/services/offline_street_lookup.dart';
 
 /// Reuses the current map tiles and keeps markers, GPS rings and UI in their
@@ -12,26 +13,26 @@ class DarkMapBasemap extends StatelessWidget {
   const DarkMapBasemap({super.key, this.showTiles = true});
 
   static const background = Color(0xFF172439);
-  static const street = Color(0xFF7895B7);
+  static const street = Color(0xFF9FB9D6);
 
   // Reverse luminance with blue-grey offsets, especially for label contrast.
   // Applied only to the base tiles, not to the route or location markers.
   static const tileFilter = ColorFilter.matrix(<double>[
-    -.18,
-    -.56,
-    -.06,
+    -.21,
+    -.65,
+    -.08,
     0,
-    212,
-    -.18,
-    -.56,
-    -.06,
+    245,
+    -.21,
+    -.65,
+    -.08,
     0,
-    223,
-    -.18,
-    -.56,
-    -.06,
+    255,
+    -.21,
+    -.65,
+    -.08,
     0,
-    240,
+    271,
     0,
     0,
     0,
@@ -52,6 +53,7 @@ class DarkMapBasemap extends StatelessWidget {
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             userAgentPackageName: 'ao.maisgas.mais_gas',
             maxNativeZoom: 19,
+            tileBounds: NamibeRegion.bounds,
           ),
         ),
       const IgnorePointer(child: _LocalStreetLayer()),
@@ -62,19 +64,20 @@ class DarkMapBasemap extends StatelessWidget {
 class _LocalStreetLayer extends StatelessWidget {
   const _LocalStreetLayer();
 
+  static final _streetBounds = LatLngBounds(
+    const LatLng(-15.32, 12.02),
+    const LatLng(-15.10, 12.25),
+  );
+
   @override
   Widget build(BuildContext context) {
     final camera = MapCamera.of(context);
-    final area = OfflineStreetLookup.roadAreaAt(
-      camera.center.latitude,
-      camera.center.longitude,
-    );
-    if (area == null || camera.zoom < (area == 'namibe' ? 12.0 : 14.0)) {
+    if (camera.zoom < 12 ||
+        !_streetBounds.isOverlapping(camera.visibleBounds)) {
       return const SizedBox.shrink();
     }
     return FutureBuilder<List<LocalRoadSegment>>(
-      key: ValueKey(area),
-      future: OfflineStreetLookup.instance.roadSegments(area),
+      future: OfflineStreetLookup.instance.roadSegments('namibe'),
       builder: (context, snapshot) {
         final roads = snapshot.data;
         if (roads == null || roads.isEmpty) return const SizedBox.shrink();
@@ -91,8 +94,8 @@ class _LocalStreetLayer extends StatelessWidget {
                     LatLng(road.latA, road.lonA),
                     LatLng(road.latB, road.lonB),
                   ],
-                  strokeWidth: camera.zoom >= 16 ? 1.65 : 1.15,
-                  color: DarkMapBasemap.street.withValues(alpha: .86),
+                  strokeWidth: camera.zoom >= 16 ? 2.0 : 1.35,
+                  color: DarkMapBasemap.street.withValues(alpha: .9),
                 ),
           ],
         );

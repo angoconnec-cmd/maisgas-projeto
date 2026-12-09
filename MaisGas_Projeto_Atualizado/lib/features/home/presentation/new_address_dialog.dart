@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/geo/namibe_region.dart';
 import '../../../core/services/offline_street_lookup.dart';
 import '../../../core/services/supabase_data_service.dart';
 import 'address_location_picker.dart';
@@ -138,6 +139,16 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
           fix.longitude.abs() > 180) {
         throw const FormatException('Invalid map location');
       }
+      if (!NamibeRegion.contains(LatLng(fix.latitude, fix.longitude))) {
+        setState(() {
+          _fix = null;
+          if (_pin == null) _applySuggestion(null);
+          _locationNote =
+              'O GPS indicou uma posição fora do Namibe. Pode '
+              'marcar um ponto no mapa ou preencher a morada manualmente.';
+        });
+        return;
+      }
       if (_pin != null || !_accurate(fix)) {
         setState(() {
           _fix = fix;
@@ -190,7 +201,7 @@ class _NewAddressDialogState extends State<NewAddressDialog> {
     try {
       final pick = widget.pickOnMap ?? AddressLocationPicker.open;
       final point = await pick(context, _fix, _pin);
-      if (!mounted || point == null) return;
+      if (!mounted || point == null || !NamibeRegion.contains(point)) return;
       String? street;
       try {
         // This is a point picked on the map; 10 m is the local street search

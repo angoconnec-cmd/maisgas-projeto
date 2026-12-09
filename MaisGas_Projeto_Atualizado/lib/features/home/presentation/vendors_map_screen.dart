@@ -5,8 +5,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/geo/namibe_region.dart';
 import '../../../core/services/supabase_data_service.dart';
 import '../../../shared/widgets/dark_map_basemap.dart';
+import '../../../shared/widgets/namibe_map.dart';
 
 class VendorsMapScreen extends StatefulWidget {
   const VendorsMapScreen({super.key});
@@ -22,7 +24,6 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
   List<Map<String, dynamic>> _drivers = [];
   String? _message;
   bool _loading = true;
-  static const _namibe = LatLng(-15.1961, 12.1522);
   static const _orange = Color(0xFFFF6D00);
   @override
   void initState() {
@@ -38,8 +39,15 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
   }
 
   Future<void> _locate() async {
-    setState(() => _loading = true);
+    _timer?.cancel();
+    setState(() {
+      _loading = true;
+      _message = null;
+      _user = null;
+      _drivers = [];
+    });
     if (!await Geolocator.isLocationServiceEnabled()) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _message = 'Ative o GPS do telefone para mostrar a sua posição.';
@@ -49,6 +57,7 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied)
       permission = await Geolocator.requestPermission();
+    if (!mounted) return;
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       setState(() {
@@ -60,9 +69,21 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
     }
     try {
       final p = await Geolocator.getCurrentPosition();
-      _user = LatLng(p.latitude, p.longitude);
-      _map.move(_user!, 14);
+      if (!mounted) return;
+      final point = LatLng(p.latitude, p.longitude);
+      if (!NamibeRegion.contains(point)) {
+        _map.move(NamibeRegion.city, 14);
+        setState(() {
+          _loading = false;
+          _message =
+              'A sua posição está fora do Namibe. O mapa mostra apenas a província do Namibe.';
+        });
+        return;
+      }
+      _user = point;
+      _map.move(point, 14);
       await _loadDrivers();
+      if (!mounted) return;
       _timer?.cancel();
       _timer = Timer.periodic(
         const Duration(seconds: 30),
@@ -86,9 +107,21 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
         latitude: p.latitude,
         longitude: p.longitude,
       );
-      if (mounted) setState(() => _drivers = rows);
+      if (mounted && identical(p, _user)) {
+        setState(
+          () => _drivers = rows.where((driver) {
+            final latitude = driver['latitude'];
+            final longitude = driver['longitude'];
+            return latitude is num &&
+                longitude is num &&
+                NamibeRegion.contains(
+                  LatLng(latitude.toDouble(), longitude.toDouble()),
+                );
+          }).toList(),
+        );
+      }
     } catch (_) {
-      if (mounted && _drivers.isEmpty)
+      if (mounted && identical(p, _user) && _drivers.isEmpty)
         setState(
           () => _message = 'Não foi possível carregar entregadores online.',
         );
@@ -99,15 +132,10 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
   Widget build(BuildContext context) => Scaffold(
     body: Stack(
       children: [
-        FlutterMap(
-          mapController: _map,
-          options: const MapOptions(
-            initialCenter: _namibe,
-            initialZoom: 13.2,
-            backgroundColor: DarkMapBasemap.background,
-          ),
-          children: [
-            const DarkMapBasemap(),
+        NamibeMap(
+          controller: _map,
+          zoom: 13.2,
+          layers: [
             MarkerLayer(
               markers: [
                 if (_user != null)
@@ -162,7 +190,7 @@ class _VendorsMapScreenState extends State<VendorsMapScreen> {
             borderRadius: BorderRadius.circular(30),
             elevation: 4,
             child: InkWell(
-              onTap: _locate,
+              onTap: _loading ? null : _locate,
               borderRadius: BorderRadius.circular(30),
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
