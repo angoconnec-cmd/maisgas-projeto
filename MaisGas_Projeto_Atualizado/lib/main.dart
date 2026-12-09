@@ -5,9 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/supabase_config.dart';
+import 'core/services/google_auth_service.dart';
+import 'core/services/supabase_auth_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/driver_registration_screen.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/password_recovery_screen.dart';
+import 'features/home/presentation/customer_main_screen.dart';
 import 'features/splash/presentation/splash_screen.dart';
 
 Future<void> main() async {
@@ -39,6 +43,10 @@ class _MaisGasAppState extends State<MaisGasApp> {
   String? _recoveryUserId;
   bool _openLogin = false;
   bool _returning = false;
+  bool _finishingGoogle = false;
+  bool? _googleDriverHome;
+  late final bool _googleWebCallback =
+      kIsWeb && Uri.base.path == '/auth/google';
   int _navigationGeneration = 0;
 
   @override
@@ -49,6 +57,7 @@ class _MaisGasAppState extends State<MaisGasApp> {
     } catch (_) {
       // Normal UI still opens if the auth provider is unavailable.
     }
+    _openLogin = _googleWebCallback && _auth?.currentSession == null;
     _authSubscription = _auth?.onAuthStateChange.listen((change) {
       if (!mounted) return;
       final session = change.session;
@@ -63,8 +72,57 @@ class _MaisGasAppState extends State<MaisGasApp> {
           !_returning &&
           !_validRecoverySession(_recoveryUserId!)) {
         _goToLogin();
+      } else if (session != null &&
+          change.event == AuthChangeEvent.signedIn &&
+          (!kIsWeb || _googleWebCallback)) {
+        unawaited(_finishGoogleSignIn(session));
       }
     }, onError: (_, __) {});
+  }
+
+  Future<void> _finishGoogleSignIn(Session session) async {
+    if (_recoveryUserId != null ||
+        _finishingGoogle ||
+        _auth?.currentSession?.accessToken != session.accessToken)
+      return;
+    _finishingGoogle = true;
+    try {
+      final intent = await GoogleAuthService.instance.consume(session);
+      if (intent == null ||
+          !mounted ||
+          _recoveryUserId != null ||
+          _auth?.currentUser?.id != session.user.id)
+        return;
+
+      final driver = await SupabaseAuthService.instance.isDriver();
+      if (!mounted ||
+          _recoveryUserId != null ||
+          _auth?.currentUser?.id != session.user.id)
+        return;
+      if (intent.driverForm && !driver) {
+        // This flag only resumes the application form; it does not grant a role.
+        // The server maintains driver approval independently of user metadata.
+        try {
+          await _auth!.updateUser(
+            UserAttributes(data: const {'requested_driver': true}),
+          );
+        } catch (_) {
+          // Still let the customer start the application form in this session.
+        }
+      }
+      if (!mounted ||
+          _recoveryUserId != null ||
+          _auth?.currentUser?.id != session.user.id)
+        return;
+      setState(() {
+        _googleDriverHome = driver || intent.driverForm;
+        _navigationGeneration++;
+      });
+    } catch (_) {
+      if (mounted && _recoveryUserId == null) _goToLogin();
+    } finally {
+      _finishingGoogle = false;
+    }
   }
 
   bool _validRecoverySession(String userId) =>
@@ -90,6 +148,7 @@ class _MaisGasAppState extends State<MaisGasApp> {
     if (!mounted) return;
     setState(() {
       _recoveryUserId = null;
+      _googleDriverHome = null;
       _openLogin = true;
       _navigationGeneration++;
     });
@@ -118,6 +177,10 @@ class _MaisGasAppState extends State<MaisGasApp> {
             },
             onFinished: _finishRecovery,
           )
+        : _googleDriverHome != null
+        ? (_googleDriverHome!
+              ? const DriverRegistrationScreen()
+              : const CustomerMainScreen())
         : _openLogin
         ? const LoginScreen()
         : requestInBrowser

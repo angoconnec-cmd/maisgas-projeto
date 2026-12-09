@@ -110,3 +110,28 @@ O APK só começa a descarregar depois da confirmação e usa uma ligação
 temporária de leitura. A instalação e as permissões são confirmadas no
 próprio telefone. O atalho não aparece no iPhone, no computador, sem sessão
 ou na aplicação Android já instalada.
+
+## Login e registo com Google
+
+O botão aparece apenas quando o provedor Google estiver activo no Supabase
+de produção. As credenciais OAuth não vão para o código ou para o APK.
+
+1. No Google Auth Platform, crie um cliente OAuth **Aplicação Web**. Origem
+   autorizada: `https://maisgas-projeto.vercel.app`. URI de retorno:
+   `https://lnitaxomqdeadhzxduqf.supabase.co/auth/v1/callback`.
+2. No Supabase, abra **Authentication → Sign In / Providers → Google**,
+   cole o Client ID e Client Secret directamente no painel e active Google.
+3. Em **Authentication → URL Configuration**, adicione os dois retornos
+   exactos e não use padrões abrangentes:
+   - `https://maisgas-projeto.vercel.app/auth/google` (site);
+   - `https://maisgas-projeto.vercel.app/app/auth/google` (APK oficial).
+4. Se a aplicação Google estiver em **Teste**, adicione apenas os testadores
+   autorizados. Para abrir ao público, reveja domínio, branding e política
+   de privacidade antes de mudar a publicação no Google.
+5. Teste uma conta Google nova e uma conta existente com e-mail verificado,
+   e confirme a candidatura de entregador. Google autentica a pessoa; não
+   actua como aprovação de entregador e não retira os requisitos de perfil.
+   No Android, a assinatura oficial confere o vínculo publicado em
+   `/.well-known/assetlinks.json`. Teste também o retorno em telefone real.
+
+Referência: https://supabase.com/docs/guides/auth/social-sign-in/auth-google

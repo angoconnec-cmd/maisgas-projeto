@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ao.maisgas.mais_gas.app",
+      "sha256_cert_fingerprints": [
+        "A6:3D:E6:14:FA:A6:AD:E2:2F:17:39:A9:F6:55:F4:B1:B8:8E:10:7B:09:1E:00:C5:44:98:20:F1:37:73:CF:FC"
+      ]
+    }
+  }
+]

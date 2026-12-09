@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'google_auth_service.dart';
+
 class SupabaseAuthService {
   SupabaseAuthService._();
 
@@ -10,7 +12,8 @@ class SupabaseAuthService {
   Future<AuthResponse> signInWithEmail({
     required String email,
     required String password,
-  }) {
+  }) async {
+    await GoogleAuthService.instance.cancelPending();
     return _client.auth.signInWithPassword(email: email, password: password);
   }
 
@@ -24,7 +27,8 @@ class SupabaseAuthService {
     bool isDriver = false,
     required String email,
     required String password,
-  }) {
+  }) async {
+    await GoogleAuthService.instance.cancelPending();
     return _client.auth.signUp(
       email: email,
       password: password,

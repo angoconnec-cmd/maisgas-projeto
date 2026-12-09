@@ -1,6 +1,8 @@
 import 'driver_registration_screen.dart';
 import 'package:flutter/material.dart';
 
+import 'google_sign_in_button.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/mais_gas_button.dart';
 import '../../home/presentation/customer_main_screen.dart';
@@ -64,7 +66,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       } else {
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => widget.isVendor ? const DriverRegistrationScreen() : const CustomerMainScreen()),
+          MaterialPageRoute(
+            builder: (_) => widget.isVendor
+                ? const DriverRegistrationScreen()
+                : const CustomerMainScreen(),
+          ),
           (route) => false,
         );
       }
@@ -143,39 +149,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
               const SizedBox(height: 32),
 
-              // DIVISOR
-              Row(
-                children: [
-                  Expanded(
-                    child: Divider(color: Colors.black.withOpacity(0.05)),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'OU',
-                      style: TextStyle(
-                        color: Colors.grey,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Divider(color: Colors.black.withOpacity(0.05)),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 32),
-
-              // MANEIRA 2: GOOGLE (Social)
-              _buildSocialButton(
-                label: 'Registar com Google',
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Registo com Google sera adicionado depois.'),
-                  ),
-                ),
+              GoogleSignInButton(
+                registration: true,
+                driverForm: widget.isVendor,
+                formBusy: _isLoading,
               ),
 
               const SizedBox(height: 48),
@@ -258,38 +235,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSocialButton({
-    required String label,
-    required VoidCallback onPressed,
-  }) {
-    return InkWell(
-      onTap: onPressed,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.black.withOpacity(0.05)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.account_circle_outlined,
-              size: 24,
-              color: Colors.redAccent,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-          ],
-        ),
       ),
     );
   }

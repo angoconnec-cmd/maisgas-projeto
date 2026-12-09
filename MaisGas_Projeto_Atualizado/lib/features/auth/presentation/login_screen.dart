@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'google_sign_in_button.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -153,6 +155,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
               const SizedBox(height: 32),
 
+              GoogleSignInButton(
+                registration: false,
+                driverForm: widget.isVendor,
+                formBusy: _isLoading,
+              ),
               const SizedBox(height: 12),
 
               Row(

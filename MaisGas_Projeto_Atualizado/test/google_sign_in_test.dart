@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mais_gas/core/services/google_auth_service.dart';
+import 'package:mais_gas/features/auth/presentation/google_sign_in_button.dart';
+
+void main() {
+  test('provider and public signup must be explicitly configured', () {
+    final off = GoogleAuthAvailability.parse(
+      '{"external":{"google":false},"disable_signup":false}',
+    );
+    expect(off.enabled, isFalse);
+    final signInOnly = GoogleAuthAvailability.parse(
+      '{"external":{"google":true},"disable_signup":true}',
+    );
+    expect(signInOnly.enabled, isTrue);
+    expect(signInOnly.signupEnabled, isFalse);
+    expect(GoogleAuthAvailability.parse('{}').enabled, isFalse);
+  });
+
+  test('driver registration intent is only routing and expires', () {
+    final now = DateTime(2026, 12, 9, 9, 0);
+    final encoded = GoogleAuthIntent(
+      driverForm: true,
+      expiresAt: now.add(const Duration(minutes: 12)),
+    ).encode();
+    expect(GoogleAuthIntent.decode(encoded, now)?.driverForm, isTrue);
+    expect(
+      GoogleAuthIntent.decode(encoded, now.add(const Duration(minutes: 13))),
+      isNull,
+    );
+    expect(GoogleAuthIntent.decode('wrong data', now), isNull);
+  });
+
+  testWidgets('no placeholder button when Google is off', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GoogleSignInButton(
+            registration: false,
+            driverForm: false,
+            checkAvailability: () async => const GoogleAuthAvailability(
+              enabled: false,
+              signupEnabled: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Continuar com Google'), findsNothing);
+  });
+
+  testWidgets('registration preserves the application route intent', (
+    tester,
+  ) async {
+    final starts = <(bool, bool)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GoogleSignInButton(
+            registration: true,
+            driverForm: true,
+            checkAvailability: () async => const GoogleAuthAvailability(
+              enabled: true,
+              signupEnabled: true,
+            ),
+            start: (registration, driverForm) async {
+              starts.add((registration, driverForm));
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuar com Google'));
+    await tester.pumpAndSettle();
+    expect(starts, [(true, true)]);
+  });
+
+  testWidgets('registration stays hidden if signups are disabled', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GoogleSignInButton(
+            registration: true,
+            driverForm: false,
+            checkAvailability: () async => const GoogleAuthAvailability(
+              enabled: true,
+              signupEnabled: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Continuar com Google'), findsNothing);
+  });
+}
