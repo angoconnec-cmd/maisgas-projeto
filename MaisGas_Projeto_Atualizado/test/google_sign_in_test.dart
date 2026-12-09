@@ -1,9 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mais_gas/core/services/google_auth_service.dart';
 import 'package:mais_gas/features/auth/presentation/google_sign_in_button.dart';
 
 void main() {
+  testWidgets('the official G icon is bundled and shown next to the label', (
+    tester,
+  ) async {
+    const path = 'assets/images/google-g.png';
+    expect((await rootBundle.load(path)).lengthInBytes, greaterThan(0));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GoogleSignInButton(
+            registration: false,
+            driverForm: false,
+            checkAvailability: () async => const GoogleAuthAvailability(
+              enabled: true,
+              signupEnabled: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final asset = tester.widget<Image>(find.byType(Image));
+    expect((asset.image as AssetImage).assetName, path);
+    expect(asset.excludeFromSemantics, isTrue);
+    expect(find.text('Continuar com Google'), findsOneWidget);
+  });
+
   test('provider and public signup must be explicitly configured', () {
     final off = GoogleAuthAvailability.parse(
       '{"external":{"google":false},"disable_signup":false}',

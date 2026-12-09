@@ -71,7 +71,21 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
           width: double.infinity,
           child: OutlinedButton.icon(
             onPressed: _busy || widget.formBusy ? null : _start,
-            icon: const Icon(Icons.account_circle_outlined),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF1F1F1F),
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: Color(0xFF747775)),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            icon: Image.asset(
+              'assets/images/google-g.png',
+              width: 20,
+              height: 20,
+              excludeFromSemantics: true,
+            ),
             label: Text(_busy ? 'A abrir Google…' : 'Continuar com Google'),
           ),
         ),
