@@ -8,6 +8,7 @@ import 'core/config/supabase_config.dart';
 import 'core/services/google_auth_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/account_access_gate.dart';
 import 'features/auth/presentation/driver_registration_screen.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/password_recovery_screen.dart';
@@ -186,6 +187,7 @@ class _MaisGasAppState extends State<MaisGasApp> {
         : requestInBrowser
         ? PasswordRecoveryRequestScreen(onBackToLogin: _goToLogin)
         : const SplashScreen();
+    final auth = _auth;
     return MaterialApp(
       key: ValueKey(_navigationGeneration),
       title: '+Gás',
@@ -194,6 +196,21 @@ class _MaisGasAppState extends State<MaisGasApp> {
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.light,
       home: home,
+      builder: auth == null
+          ? null
+          : (context, child) => AccountAccessGate(
+              currentUserId: () => auth.currentSession?.user.id,
+              userChanges: auth.onAuthStateChange.map(
+                (event) => event.session?.user.id,
+              ),
+              loadAccess: SupabaseAuthService.instance.accountAccess,
+              sendAppeal: SupabaseAuthService.instance.submitSuspensionAppeal,
+              signOut: () async {
+                await auth.signOut(scope: SignOutScope.local);
+                _goToLogin();
+              },
+              child: child!,
+            ),
     );
   }
 }

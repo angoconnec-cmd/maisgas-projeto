@@ -47,6 +47,10 @@ const fake = function() {
             window.finishOrderChat=()=>resolve(result([{...orderChat[0],body:'Mensagem de uma consulta fechada'}]));
           });
           return Promise.resolve(result(orderChat.filter(m=>p.p_before_id==null||m.id<p.p_before_id).slice(0,p.p_limit)));
+        case 'admin_suspend_account':
+          audit.push({action:account.state==='blocked'?'publish_suspension_notice':'block_user',reason:p.p_internal_reason,admin_id:'administrator',created_at:now});
+          account.state='blocked';
+          return Promise.resolve(result(true));
         case 'admin_manage_user':
           account.state = p.p_action === 'block'?'blocked':'active';
           audit.push({action:p.p_action==='block'?'block_user':'unblock_user',reason:p.p_reason,admin_id:'administrator',created_at:now});
@@ -189,15 +193,29 @@ const fake = function() {
     await page.waitForFunction(()=>window.calls.some(x=>x[0]==='admin_list_accounts'&&x[1]?.p_search==='user@example.invalid'));
     await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
     await page.getByRole('button',{name:'Bloquear',exact:true}).click();
-    await seen('Indique o motivo da alteração de acesso.');
-    assert.equal(await call('admin_manage_user'),undefined);
-    await page.getByLabel('Motivo do bloqueio').fill('Motivo de teste');
+    await seen('Indique o motivo interno da suspensão.');
+    assert.equal(await call('admin_suspend_account'),undefined);
+    await page.getByLabel('Motivo interno (visível só à equipa)').fill('Motivo de teste');
+    await page.getByLabel('Categoria da suspensão').selectOption('terms');
+    await page.getByRole('button',{name:'Bloquear',exact:true}).click();
+    await seen('Escreva o motivo que será apresentado ao utilizador.');
+    assert.equal(await call('admin_suspend_account'),undefined);
+    await page.getByLabel('Motivo apresentado ao utilizador').fill('Explicação pública');
     await page.getByRole('button',{name:'Bloquear',exact:true}).click();
     await seen('Acesso actualizado.');
-    assert.equal((await call('admin_manage_user')).p_reason,'Motivo de teste');
+    assert.deepEqual(await call('admin_suspend_account'),{p_user_id:'c825cad7-1efd-4d65-9d11-5f32737ff3a1',
+      p_internal_reason:'Motivo de teste',p_category:'terms',p_public_reason:'Explicação pública'});
     await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
     await seen('Conta bloqueada');
     assert.equal(await page.getByLabel('Nova mensagem no app').count(),0);
+    await page.locator('summary').filter({hasText:'Publicar ou actualizar o motivo da suspensão'}).click();
+    await page.getByLabel('Motivo interno (visível só à equipa)').fill('Atualização interna');
+    await page.getByLabel('Categoria da suspensão').selectOption('security');
+    await page.getByLabel('Motivo apresentado ao utilizador').fill('Explicação actualizada');
+    await page.getByRole('button',{name:'Publicar motivo',exact:true}).click();
+    await seen('Motivo publicado.');
+    await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
+    await seen('Motivo de suspensão publicado');
     await page.getByLabel('Motivo do desbloqueio').fill('Fim do teste');
     await page.getByRole('button',{name:'Desbloquear',exact:true}).click();
     await seen('Acesso actualizado.');

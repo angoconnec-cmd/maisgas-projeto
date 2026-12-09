@@ -63,11 +63,17 @@ class SupabaseAuthService {
         .eq('id', user.id)
         .single();
     if (profile['is_blocked'] == true || profile['deleted_at'] != null) {
-      await signOut();
       throw const AuthException('Esta conta está indisponível.');
     }
     return profile['role'] == 'driver' ||
         user.userMetadata?['requested_driver'] == true;
+  }
+
+  Future<Map<String, dynamic>> accountAccess() async =>
+      Map<String, dynamic>.from(await _client.rpc('my_account_access') as Map);
+
+  Future<void> submitSuspensionAppeal(String body) async {
+    await _client.rpc('submit_suspension_appeal', params: {'p_body': body});
   }
 
   Future<void> signOut() => _client.auth.signOut();

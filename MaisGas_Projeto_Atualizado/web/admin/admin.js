@@ -34,7 +34,7 @@ const supportLabels = {
 };
 const supportCategories = {
   delay: "Atraso", no_show: "Entregador não apareceu", change_driver: "Trocar entregador",
-  complaint: "Reclamação", other: "Outro assunto",
+  complaint: "Reclamação", other: "Outro assunto", suspension_appeal: "Contestação de suspensão",
 };
 const supportLimit = 100;
 function supportLabel(choices, value) {
@@ -1304,6 +1304,64 @@ function renderOrderReview(order, timeline, names, supportTicket) {
   $("dialog").scrollTop = 0;
 }
 
+function appendSuspensionControls(row) {
+  const blocked = row.state === "blocked";
+  const panel = node(blocked ? "details" : "section");
+  panel.className = "account-suspension-panel";
+  panel.append(node(blocked ? "summary" : "h3", blocked ? "Publicar ou actualizar o motivo da suspensão" : "Suspender conta"));
+  const info = node("p", "A conta perde o acesso à plataforma. O utilizador apenas vê o motivo público e pode contestar junto da equipa de apoio.");
+  const reasonLabel = node("label", "Motivo interno (visível só à equipa)");
+  const reason = node("input");
+  reason.maxLength = 500;
+  reasonLabel.append(reason);
+  const categoryLabel = node("label", "Categoria da suspensão");
+  const category = node("select");
+  for (const [value, text] of [["", "Escolhe uma categoria"], ["terms", "Violação dos Termos de Utilização"],
+    ["security", "Segurança da conta"], ["other", "Outro motivo"]]) category.add(new Option(text, value));
+  categoryLabel.append(category);
+  const publicLabel = node("label", "Motivo apresentado ao utilizador");
+  const publicReason = node("textarea");
+  publicReason.rows = 2;
+  publicReason.maxLength = 500;
+  publicReason.setAttribute("aria-describedby", "suspension-public-hint");
+  publicLabel.append(publicReason);
+  const hint = node("small", "Este texto aparece na conta suspensa. Não inclua notas internas nem dados de outras pessoas.");
+  hint.id = "suspension-public-hint";
+  const control = reviewButton(blocked ? "Publicar motivo" : "Bloquear", blocked ? "secondary" : "danger-action", () => action(async () => {
+    const fields = [
+      [reason, "Indique o motivo interno da suspensão."],
+      [category, "Escolha a categoria da suspensão."],
+      [publicReason, "Escreva o motivo que será apresentado ao utilizador."],
+    ];
+    for (const [input, message] of fields) {
+      if (!input.value.trim()) { notify(message); input.focus(); return; }
+    }
+    if (!confirm(blocked ? "Publicar este motivo para a conta suspensa?" : "Suspender esta conta e publicar o motivo indicado?")) return;
+    if (checked(await client.rpc("admin_suspend_account", {
+      p_user_id: row.id, p_internal_reason: reason.value.trim(),
+      p_category: category.value, p_public_reason: publicReason.value.trim(),
+    })) !== true) throw new Error("access_not_updated");
+    $("dialog").close();
+    await load();
+    notify(blocked ? "Motivo publicado." : "Acesso actualizado.");
+  }));
+  panel.append(info, reasonLabel, categoryLabel, publicLabel, hint, control);
+  $("fields").append(panel);
+  if (!blocked) return;
+  const motive = field("block_reason", "Motivo do desbloqueio", "");
+  motive.maxLength = 500;
+  detailButton("Desbloquear", async () => {
+    const reason = motive.value.trim();
+    if (!reason) { notify("Indique o motivo da alteração de acesso."); motive.focus(); return; }
+    if (!confirm("Desbloquear esta conta?")) return;
+    if (checked(await client.rpc("admin_manage_user", {p_user_id: row.id,
+      p_action: "unblock", p_reason: reason})) !== true) throw new Error("access_not_updated");
+    $("dialog").close();
+    await load();
+    notify("Acesso actualizado.");
+  }, "secondary");
+}
+
 async function detail(row, view = tab, supportTicket = null) {
   if (!authorized) return;
   if (view === "products" || view === "zones") {
@@ -1330,28 +1388,12 @@ async function detail(row, view = tab, supportTicket = null) {
     detailLine("Perfil", display(row.role, "role"));
     detailLine("Estado", display(row.state, "state"));
     detailLine("Último acesso", row.last_sign_in_at ? formatTime(row.last_sign_in_at) : "Sem registo");
-    if (row.id !== currentUser?.id) {
-      const blocked = row.state === "blocked";
-      const motive = field("block_reason", blocked ? "Motivo do desbloqueio" : "Motivo do bloqueio", "");
-      motive.maxLength = 500;
-      detailButton(blocked ? "Desbloquear" : "Bloquear", async () => {
-        const reason = motive.value.trim();
-        if (!reason) { notify("Indique o motivo da alteração de acesso."); motive.focus(); return; }
-        if (!confirm(blocked ? "Desbloquear esta conta?" : "Bloquear esta conta?")) return;
-        if (checked(await client.rpc("admin_manage_user", {p_user_id: row.id,
-          p_action: blocked ? "unblock" : "block", p_reason: reason})) !== true) {
-          throw new Error("access_not_updated");
-        }
-        $("dialog").close();
-        await load();
-        notify("Acesso actualizado.");
-      }, blocked ? "secondary" : "danger-action");
-    }
+    if (row.id !== currentUser?.id && row.role !== "admin") appendSuspensionControls(row);
     $("fields").append(node("h3", "Histórico administrativo recente"));
     const audit = node("ol");
     audit.className = "event-list";
     const auditLabel = {approve_driver: "Entregador aprovado", reject_driver: "Cadastro rejeitado",
-      block_user: "Conta bloqueada", unblock_user: "Conta desbloqueada", update_catalog: "Catálogo actualizado", send_message: "Mensagem enviada", delete_user: "Conta eliminada"};
+      block_user: "Conta bloqueada", publish_suspension_notice: "Motivo de suspensão publicado", unblock_user: "Conta desbloqueada", update_catalog: "Catálogo actualizado", send_message: "Mensagem enviada", delete_user: "Conta eliminada"};
     for (const event of [...(detail.audit || [])].sort((a,b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
       const li = node("li");
       li.append(node("strong", auditLabel[event.action] || event.action),
