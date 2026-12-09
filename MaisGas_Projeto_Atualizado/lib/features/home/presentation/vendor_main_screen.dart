@@ -100,9 +100,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     final zone = driver['operating_zone_id'] as String?;
     final online = driver['online'] == true;
     if (online) await _service.heartbeatDriver();
-    // Operational activity needs a recent online driver. Drivers must be able
-    // to choose an allowed zone before that zone has its first online driver.
-    final zones = await _service.fetchZones(activeOnly: false);
+    final zones = await _service.fetchZones();
     final orders = await _service.fetchAssignedOrders();
     final sharing = _sharingId;
     if (!orders.any(
@@ -174,9 +172,9 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     _activeId = id;
   });
 
-  void _open(Widget page) =>
-      Navigator.of(context)
-          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
+  void _open(Widget page) => Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
 
   Future<bool> _deliver(Map<String, dynamic> order) async {
     final delivered = await Navigator.of(context).push<bool>(
@@ -347,7 +345,8 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                           ? _Tile(
                               icon: Icons.cloud_off_outlined,
                               title: 'Não foi possível carregar',
-                              description: 'Verifique a ligação à internet e tente novamente.',
+                              description:
+                                  'Verifique a ligação à internet e tente novamente.',
                               action: 'Tentar novamente',
                               onTap: _refresh,
                             )
@@ -356,7 +355,8 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                           : _Tile(
                               icon: Icons.verified_user_outlined,
                               title: 'Verificação do entregador',
-                              description: 'É necessária uma conta de entregador aprovada para receber pedidos.',
+                              description:
+                                  'É necessária uma conta de entregador aprovada para receber pedidos.',
                               action: 'Verificar estado',
                               onTap: _refresh,
                             ),
@@ -393,8 +393,10 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                                         : [
                                             _Tile(
                                               icon: Icons.info_outline,
-                                              title: 'A entrega já não está atribuída',
-                                              description: 'Pode ter sido concluída, cancelada ou devolvida à lista.',
+                                              title:
+                                                  'A entrega já não está atribuída',
+                                              description:
+                                                  'Pode ter sido concluída, cancelada ou devolvida à lista.',
                                               action: 'Ver pedidos',
                                               onTap: () => _select(1),
                                             ),
@@ -440,7 +442,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                 Icon(
                   data.orders.isNotEmpty
                       ? Icons.delivery_dining
-                      : online
+                      : online && selected != null
                       ? Icons.radar
                       : Icons.pause_circle_outline,
                   color: online ? const Color(0xff287a4c) : null,
@@ -450,7 +452,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                   child: MotionValue(
                     data.orders.isNotEmpty
                         ? 'Em entrega'
-                        : online
+                        : online && selected != null
                         ? 'À espera de pedidos'
                         : 'Indisponível',
                     style: Theme.of(context).textTheme.titleLarge,
@@ -461,7 +463,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
             const SizedBox(height: 8),
             Text(
               data.zones.isEmpty
-                  ? 'Não há zonas disponíveis no Namibe. Actualize ou contacte a equipa.'
+                  ? 'Ainda não há zonas autorizadas no Namibe. Actualize ou contacte a equipa.'
                   : selected == null
                   ? 'Selecione a zona de trabalho antes de receber pedidos.'
                   : online
@@ -491,7 +493,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                       if (value != null && value != selected)
                         _change(
                           () => _service.setDriverZone(value),
-                          'Não foi possível alterar a zona.',
+                          'Esta zona pode já não estar autorizada. Actualize e volte a escolher.',
                         );
                     },
             ),
@@ -749,7 +751,8 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
       _Tile(
         icon: Icons.support_agent_outlined,
         title: 'Problema com esta entrega?',
-        description: 'Fale com a equipa se houver atraso, avaria ou se não encontrar o cliente.',
+        description:
+            'Fale com a equipa se houver atraso, avaria ou se não encontrar o cliente.',
         action: 'Pedir ajuda',
         onTap: () => _open(
           SupportScreen(orderId: id, initialCategory: 'other', isDriver: true),
@@ -871,7 +874,8 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     _Tile(
       icon: Icons.directions_car_outlined,
       title: 'Veículo e documentos',
-      description: 'Contacte a equipa para corrigir os dados da candidatura ou substituir documentos.',
+      description:
+          'Contacte a equipa para corrigir os dados da candidatura ou substituir documentos.',
       action: 'Contactar equipa',
       onTap: () => _open(const SupportScreen(isDriver: true)),
     ),
@@ -901,13 +905,15 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
               _Tile(
                 icon: Icons.location_on_outlined,
                 title: 'Localização',
-                description: 'Para alterar permissões, abra as definições do telemóvel ou do navegador. A partilha para o cliente é iniciada na entrega activa.',
+                description:
+                    'Para alterar permissões, abra as definições do telemóvel ou do navegador. A partilha para o cliente é iniciada na entrega activa.',
               ),
               SizedBox(height: 10),
               _Tile(
                 icon: Icons.system_update_alt_outlined,
                 title: 'Actualizações',
-                description: 'Na app Android, use o botão de actualização no topo para procurar a versão disponível.',
+                description:
+                    'Na app Android, use o botão de actualização no topo para procurar a versão disponível.',
               ),
               AndroidInstallOffer(alwaysShow: true),
               LogoutButton(),
@@ -967,8 +973,9 @@ class _DriverNotificationsState extends State<_DriverNotifications> {
   }
 
   Future<void> _open(Widget page) async {
-    await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => page));
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => page));
     if (mounted) await _refresh();
   }
 
@@ -1371,7 +1378,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         photo == null ||
         !RegExp(r'^\d{4}$').hasMatch(code)) {
       setState(
-        () => _error = 'Confirme a válvula e o selo, tire uma foto e introduza o código de 4 dígitos.',
+        () => _error =
+            'Confirme a válvula e o selo, tire uma foto e introduza o código de 4 dígitos.',
       );
       return;
     }
@@ -1406,7 +1414,8 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     } catch (_) {
       if (mounted)
         setState(
-          () => _error = 'Não foi possível concluir a entrega. Atualize o pedido antes de tentar novamente.',
+          () => _error =
+              'Não foi possível concluir a entrega. Atualize o pedido antes de tentar novamente.',
         );
     } finally {
       if (mounted) setState(() => _busy = false);

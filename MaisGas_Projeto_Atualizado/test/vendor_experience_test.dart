@@ -13,7 +13,7 @@ const _id = 'abcd1234-a000-4000-8000-123456789abc';
 class _Service extends Fake implements SupabaseDataService {
   bool online = false;
   bool available = true;
-  bool zoneHasOnlineDriver = true;
+  bool zoneAuthorized = true;
   String? operatingZone = 'namibe';
   String approval = 'approved';
   String? stage;
@@ -30,13 +30,12 @@ class _Service extends Fake implements SupabaseDataService {
 
   @override
   Future<List<DeliveryZone>> fetchZones({bool activeOnly = true}) async => [
-    if (!activeOnly || zoneHasOnlineDriver)
+    if (!activeOnly || zoneAuthorized)
       const DeliveryZone(id: 'namibe', name: 'Moçâmedes', deliveryFee: 1900),
   ];
 
   @override
   Future<bool> setDriverOnline(bool value) async {
-    zoneHasOnlineDriver = value;
     online = value;
     return true;
   }
@@ -152,8 +151,9 @@ Future<void> _mount(
   await tester.pumpWidget(
     MaterialApp(
       builder: (_, child) => MediaQuery(
-        data: MediaQueryData.fromView(tester.view)
-            .copyWith(disableAnimations: reducedMotion),
+        data: MediaQueryData.fromView(
+          tester.view,
+        ).copyWith(disableAnimations: reducedMotion),
         child: child!,
       ),
       home: VendorMainScreen(
@@ -182,24 +182,47 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets('the first driver can select a zone that is not yet in service', (
-    tester,
-  ) async {
-    final service = _Service()
-      ..zoneHasOnlineDriver = false
-      ..operatingZone = null;
-    await _mount(tester, service, _Contacts());
-    final dropdown = find.byType(DropdownButtonFormField<String>);
-    await Scrollable.ensureVisible(tester.element(dropdown), alignment: .4);
-    await tester.tap(dropdown);
-    await tester.pumpAndSettle();
-    await _tap(tester, 'Moçâmedes');
-    expect(service.operatingZone, 'namibe');
-    expect(service.zoneHasOnlineDriver, isFalse);
-    await _tap(tester, 'Ficar disponível');
-    expect(service.zoneHasOnlineDriver, isTrue);
-    expect(find.text('À espera de pedidos'), findsOneWidget);
-  });
+  testWidgets(
+    'only admin-authorised zones are shown even if a zone was saved earlier',
+    (tester) async {
+      final service = _Service()..zoneAuthorized = false;
+      await _mount(tester, service, _Contacts());
+      expect(
+        find.text(
+          'Ainda não há zonas autorizadas no Namibe. Actualize ou contacte a equipa.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Moçâmedes'), findsNothing);
+      final button = tester.widget<FilledButton>(
+        find
+            .ancestor(
+              of: find.text('Ficar disponível'),
+              matching: find.byType(FilledButton),
+            )
+            .first,
+      );
+      expect(button.onPressed, isNull);
+    },
+  );
+
+  testWidgets(
+    'the first driver can select an authorised zone with no one online',
+    (tester) async {
+      final service = _Service()..operatingZone = null;
+      await _mount(tester, service, _Contacts());
+      final dropdown = find.byType(DropdownButtonFormField<String>);
+      await Scrollable.ensureVisible(tester.element(dropdown), alignment: .4);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Moçâmedes');
+      expect(service.operatingZone, 'namibe');
+      expect(service.online, isFalse);
+      await _tap(tester, 'Ficar disponível');
+      expect(service.online, isTrue);
+      expect(find.text('À espera de pedidos'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'driver flow preserves contact scope, proof, retries, and confirmed history',

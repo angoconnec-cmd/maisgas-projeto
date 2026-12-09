@@ -111,7 +111,7 @@ const sections = {
       "Província",
       "Taxa (Kz)",
       "Disponibilidade",
-      "Em serviço agora",
+      "Autorizada pelo admin",
     ],
     search: "name",
     filters: [],
@@ -924,9 +924,9 @@ function editRecord(row = {}) {
     field("province", "Província", row.province);
     field("delivery_fee", "Taxa de entrega em Kz", row.delivery_fee, "number");
   }
-  field("active", table === "zones" ? "Em serviço agora (estado temporário)" : "Activo", row.active ?? false, "checkbox");
+  field("active", table === "zones" ? "Autorizar esta zona" : "Activo", row.active ?? false, "checkbox");
   if (table === "zones") {
-    $("fields").append(node("p", "Na província, escreva Namibe para as zonas desta operação. O estado «Em serviço agora» é recalculado conforme a zona tiver entregadores aprovados e disponíveis; pode voltar a Não sem apagar a zona."));
+    $("fields").append(node("p", "Use «Namibe» no campo Província. A autorização mantém-se mesmo sem entregadores disponíveis. Só um administrador pode alterá-la."));
   }
   $("save").hidden = false;
   saveAction = async (data) => {
