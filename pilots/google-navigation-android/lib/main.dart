@@ -72,57 +72,59 @@ class _PilotHome extends StatelessWidget {
       builder: (context, snapshot) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            shrinkWrap: true,
-            children: [
-              const Icon(Icons.navigation_outlined, size: 48),
-              const SizedBox(height: 18),
-              Text(
-                'Navegação em Moçâmedes',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Só para teste, em modo carro, com um destino fixo no centro de Moçâmedes. '
-                'Esta app não usa contas, moradas de clientes nem encomendas do +Gás.',
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Ao iniciar, a tua posição GPS será partilhada com o Google para calcular a rota. '
-                'Começa com o carro parado.',
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Segue a sinalização e as condições reais da estrada. '
-                'Qualquer portagem ou outro custo da rota é da responsabilidade do condutor.',
-              ),
-              const SizedBox(height: 24),
-              if (snapshot.connectionState != ConnectionState.done)
-                const LinearProgressIndicator()
-              else if (snapshot.data != true)
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.navigation_outlined, size: 48),
+                const SizedBox(height: 18),
+                Text(
+                  'Navegação em Moçâmedes',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 12),
                 const Text(
-                  'Piloto bloqueado: falta configurar a chave do Google Maps.',
-                )
-              else
-                FilledButton.icon(
-                  icon: const Icon(Icons.directions_car_outlined),
-                  label: const Text('Abrir teste do Google'),
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => _NavigationTest(gate: gate),
+                  'Só para teste, em modo carro, com um destino fixo no centro de Moçâmedes. '
+                  'Esta app não usa contas, moradas de clientes nem encomendas do +Gás.',
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Ao iniciar, a tua posição GPS será partilhada com o Google para calcular a rota. '
+                  'Começa com o carro parado.',
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Segue a sinalização e as condições reais da estrada. '
+                  'Qualquer portagem ou outro custo da rota é da responsabilidade do condutor.',
+                ),
+                const SizedBox(height: 24),
+                if (snapshot.connectionState != ConnectionState.done)
+                  const LinearProgressIndicator()
+                else if (snapshot.data != true)
+                  const Text(
+                    'Piloto bloqueado: falta configurar a chave do Google Maps.',
+                  )
+                else
+                  FilledButton.icon(
+                    icon: const Icon(Icons.directions_car_outlined),
+                    label: const Text('Abrir teste do Google'),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _NavigationTest(gate: gate),
+                      ),
                     ),
                   ),
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: () => showLicensePage(
+                    context: context,
+                    applicationName: '+Gás · Piloto',
+                  ),
+                  child: const Text('Licenças'),
                 ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () => showLicensePage(
-                  context: context,
-                  applicationName: '+Gás · Piloto',
-                ),
-                child: const Text('Licenças'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -319,6 +321,11 @@ class _NavigationTestState extends State<_NavigationTest> {
       }
     } catch (_) {
       await _stopRoute();
+      if (mounted)
+        setState(() {
+          _guiding = false;
+          _eta = _distance = null;
+        });
       _message(
         'A navegação não iniciou. Reabre o teste depois de verificar a configuração.',
       );

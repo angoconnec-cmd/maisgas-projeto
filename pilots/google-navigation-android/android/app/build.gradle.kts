@@ -9,10 +9,23 @@ require(navigationKey.isEmpty() || navigationKey.matches(Regex("AIza[A-Za-z0-9_-
     "Provide a valid restricted Google Android API key or leave the pilot disabled."
 }
 
-if (navigationKey.isNotEmpty()) {
-    for (notice in listOf("NOTICE.txt", "LICENSES.txt")) {
-        require(file("src/main/assets/google_navigation/" + notice).let { it.isFile && it.length() > 0 }) {
-            "Install the official Navigation SDK 8.1.0 notice and license files before enabling the pilot."
+// Ship the unmodified third-party notices from the same AAR as the Flutter plugin.
+val navNotices by configurations.creating {
+    isTransitive = false
+    isCanBeConsumed = false
+}
+val googleAssets = layout.buildDirectory.dir("generated/pilotNavAssets")
+val extractGoogleNotices = tasks.register<Sync>("extractGoogleNotices") {
+    from({ zipTree(navNotices.singleFile) }) {
+        include("NOTICE.txt", "LICENSE")
+        rename("^LICENSE$", "LICENSES.txt")
+    }
+    into(googleAssets.map { it.dir("google_navigation") })
+    doLast {
+        for (filename in listOf("NOTICE.txt", "LICENSES.txt")) {
+            require(googleAssets.get().file("google_navigation/" + filename).asFile.length() > 0) {
+                "The pinned Google Navigation AAR is missing a required legal notice."
+            }
         }
     }
 }
@@ -43,6 +56,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
+    sourceSets.getByName("main").assets.srcDir(extractGoogleNotices.map { googleAssets.get().asFile })
     buildTypes {
         release {
             proguardFiles("proguard-rules.pro")
@@ -56,7 +70,10 @@ kotlin {
     }
 }
 
+tasks.named("preBuild").configure { dependsOn(extractGoogleNotices) }
+
 dependencies {
+    add(navNotices.name, "com.google.android.libraries.navigation:navigation:8.1.0@aar")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 }
 

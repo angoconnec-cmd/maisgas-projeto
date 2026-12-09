@@ -30,10 +30,8 @@ mas não rotas dedicadas de duas rodas.
    em capturas ou em mensagens. Sem a variável, o APK fica bloqueado e não
    abre o SDK nem pede GPS. A restrição Android é essencial porque uma chave
    incluída num APK pode ser extraída.
-5. Antes de compilar com chave, colocar os ficheiros oficiais **NOTICE.txt** e
-   **LICENSES.txt** da distribuição do Navigation SDK Android 8.1.0 em
-   `android/app/src/main/assets/google_navigation/`. O menu **Licenças**
-   inclui esses avisos. Ver [instruções do Google][notices].
+5. O menu **Licenças** apresenta os avisos oficiais incluídos automaticamente
+   desde o pacote Navigation SDK Android 8.1.0. Ver [instruções do Google][notices].
 6. O teste inicial é de sete dias e dois telemóveis. No fim, desactivar a chave
    do piloto, salvo aprovação explícita para continuar.
 
