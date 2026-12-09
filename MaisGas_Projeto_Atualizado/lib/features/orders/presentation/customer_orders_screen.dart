@@ -1,8 +1,8 @@
-import '../../../shared/widgets/motion.dart';
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/motion.dart';
 import 'order_tracking_screen.dart';
 
 class CustomerOrdersScreen extends StatefulWidget {
@@ -37,15 +37,18 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: colors.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: colors.background,
+        surfaceTintColor: colors.background,
+        foregroundColor: colors.primaryText,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Meus Pedidos',
           style: TextStyle(
-            color: Colors.white,
+            color: colors.primaryText,
             fontWeight: FontWeight.w900,
             fontSize: 28,
           ),
@@ -55,12 +58,13 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
         future: _ordersFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting)
-            return const Center(
-              child: CircularProgressIndicator(color: Color(0xFFFF6D00)),
+            return Center(
+              child: CircularProgressIndicator(color: colors.primary),
             );
           if (snapshot.hasError)
             return _message(
-              'Não foi possivel carregar os pedidos.',
+              context,
+              'Não foi possível carregar os pedidos.',
               () => setState(() => _ordersFuture = _loadOrders()),
             );
           final orders = snapshot.data ?? [];
@@ -72,7 +76,8 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
               .toList();
           if (orders.isEmpty)
             return _message(
-              'Ainda nao tem pedidos.',
+              context,
+              'Ainda não tem pedidos.',
               () => setState(() => _ordersFuture = _loadOrders()),
             );
           return RefreshIndicator(
@@ -82,29 +87,33 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               children: [
                 if (active.isNotEmpty) ...[
-                  const Text(
+                  Text(
                     'Em curso',
                     style: TextStyle(
-                      color: Colors.grey,
+                      color: colors.primaryText,
                       fontWeight: FontWeight.w700,
                       fontSize: 16,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ...active.map((order) => _buildOrderCard(order, true)),
+                  ...active.map(
+                    (order) => _buildOrderCard(context, order, true),
+                  ),
                 ],
                 if (previous.isNotEmpty) ...[
                   const SizedBox(height: 24),
-                  const Text(
+                  Text(
                     'Anteriores',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: colors.primaryText,
                       fontWeight: FontWeight.w700,
                       fontSize: 18,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ...previous.map((order) => _buildOrderCard(order, false)),
+                  ...previous.map(
+                    (order) => _buildOrderCard(context, order, false),
+                  ),
                 ],
               ],
             ),
@@ -114,120 +123,146 @@ class _CustomerOrdersScreenState extends State<CustomerOrdersScreen> {
     );
   }
 
-  Widget _message(String text, VoidCallback retry) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.inventory_2_outlined, color: Colors.grey, size: 44),
-        const SizedBox(height: 12),
-        Text(text, style: const TextStyle(color: Colors.white)),
-        TextButton(onPressed: retry, child: const Text('Atualizar')),
-      ],
-    ),
-  );
+  Widget _message(BuildContext context, String text, VoidCallback retry) {
+    final colors = context.appColors;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.inventory_2_outlined,
+            color: colors.secondaryText,
+            size: 44,
+          ),
+          const SizedBox(height: 12),
+          Text(text, style: TextStyle(color: colors.primaryText)),
+          TextButton(onPressed: retry, child: const Text('Actualizar')),
+        ],
+      ),
+    );
+  }
 
-  Widget _buildOrderCard(Map<String, dynamic> order, bool active) {
+  Widget _buildOrderCard(
+    BuildContext context,
+    Map<String, dynamic> order,
+    bool active,
+  ) {
+    final colors = context.appColors;
+    final secondaryInk = Color.alphaBlend(
+      colors.primaryText.withValues(alpha: .74),
+      colors.surface,
+    );
+    final orangeInk = Color.alphaBlend(
+      colors.primaryText.withValues(alpha: .40),
+      colors.primary,
+    );
     final product = order['products'] as Map<String, dynamic>?;
     final status = '${order['status']}';
-    final title = product?['name'] ?? 'Pedido de gas';
+    final title = product?['name'] ?? 'Pedido de gás';
     final size = product?['size'] == null ? '' : ' · ${product?['size']}kg';
     return MotionEntry(
       key: ValueKey(order['id']),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: InkWell(
-          onTap: () async {
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    OrderTrackingScreen(orderId: order['id'] as String),
-              ),
-            );
-            if (mounted) setState(() => _ordersFuture = _loadOrders());
-          },
-          borderRadius: BorderRadius.circular(24),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E1E1E),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white10),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: active
-                            ? const Color(0x1AFF6D00)
-                            : Colors.white10,
-                        shape: BoxShape.circle,
+        child: Material(
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: colors.outline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      OrderTrackingScreen(orderId: order['id'] as String),
+                ),
+              );
+              if (mounted) setState(() => _ordersFuture = _loadOrders());
+            },
+            borderRadius: BorderRadius.circular(24),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? colors.primary.withValues(alpha: .12)
+                              : colors.outline,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          active
+                              ? Icons.local_shipping_outlined
+                              : Icons.inventory_2_outlined,
+                          color: active ? orangeInk : secondaryInk,
+                          size: 20,
+                        ),
                       ),
-                      child: Icon(
-                        active
-                            ? Icons.local_shipping_outlined
-                            : Icons.inventory_2_outlined,
-                        color: active ? const Color(0xFFFF6D00) : Colors.grey,
-                        size: 20,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '$title$size',
+                          style: TextStyle(
+                            color: colors.primaryText,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        '$title$size',
-                        style: const TextStyle(
-                          color: Colors.white,
+                      MotionValue(
+                        kwanzas(order['total'] as num),
+                        style: TextStyle(
+                          color: active ? orangeInk : secondaryInk,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ),
-                    MotionValue(
-                      kwanzas(order['total'] as num),
-                      style: TextStyle(
-                        color: active ? const Color(0xFFFF6D00) : Colors.grey,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                MotionValue(
-                  orderStatusLabel(status),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 18,
+                    ],
                   ),
-                ),
-                if (active)
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(
-                      end: switch (status) {
-                        'accepted' => .35,
-                        'buying' => .6,
-                        'on_the_way' => .85,
-                        _ => .1,
-                      },
-                    ),
-                    duration: motion(context, 320),
-                    builder: (_, v, __) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: LinearProgressIndicator(
-                        value: v,
-                        semanticsLabel: orderStatusLabel(status),
-                      ),
+                  const SizedBox(height: 16),
+                  MotionValue(
+                    orderStatusLabel(status),
+                    style: TextStyle(
+                      color: colors.primaryText,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
                     ),
                   ),
-                const SizedBox(height: 6),
-                Text(
-                  '${order['quantity']} botija(s) · Pedido #${order['id'].toString().substring(0, 8)}',
-                  style: const TextStyle(color: Colors.grey, fontSize: 13),
-                ),
-              ],
+                  if (active)
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        end: switch (status) {
+                          'accepted' => .35,
+                          'buying' => .6,
+                          'on_the_way' => .85,
+                          _ => .1,
+                        },
+                      ),
+                      duration: motion(context, 320),
+                      builder: (_, v, __) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: LinearProgressIndicator(
+                          value: v,
+                          color: colors.primary,
+                          backgroundColor: colors.outline,
+                          borderRadius: BorderRadius.circular(4),
+                          semanticsLabel: orderStatusLabel(status),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${order['quantity']} botija(s) · Pedido #${order['id'].toString().substring(0, 8)}',
+                    style: TextStyle(color: secondaryInk, fontSize: 13),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
