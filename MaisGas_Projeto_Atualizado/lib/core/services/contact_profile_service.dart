@@ -138,20 +138,21 @@ Future<Uint8List> prepareProfilePhoto(Uint8List bytes) async {
     throw const FormatException('image_size');
   }
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  ui.ImageDescriptor? descriptor;
   ui.Codec? codec;
   ui.Image? image;
   try {
-    descriptor = await ui.ImageDescriptor.encoded(buffer);
-    final width = descriptor.width;
-    final height = descriptor.height;
-    if (width < 32 || height < 32 || width * height > 42000000) {
-      throw const FormatException('image_dimensions');
-    }
-    final scale = min(1.0, 768.0 / max(width, height));
-    codec = await descriptor.instantiateCodec(
-      targetWidth: max(1, (width * scale).round()),
-      targetHeight: max(1, (height * scale).round()),
+    codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (width, height) {
+        if (width < 32 || height < 32 || width * height > 42000000) {
+          throw const FormatException('image_dimensions');
+        }
+        final scale = min(1.0, 768.0 / max(width, height));
+        return ui.TargetImageSize(
+          width: max(1, (width * scale).round()),
+          height: max(1, (height * scale).round()),
+        );
+      },
     );
     image = (await codec.getNextFrame()).image;
     final encoded = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -165,7 +166,5 @@ Future<Uint8List> prepareProfilePhoto(Uint8List bytes) async {
   } finally {
     image?.dispose();
     codec?.dispose();
-    descriptor?.dispose();
-    buffer.dispose();
   }
 }

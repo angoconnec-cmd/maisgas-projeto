@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mais_gas/core/services/driver_document_photo.dart';
+import 'package:mais_gas/core/services/contact_profile_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +47,42 @@ void main() {
       expect(resized.height, resized.width);
       resized.dispose();
       codec.dispose();
+    },
+  );
+
+  test(
+    'prepares profile and document photos without encoded descriptor getters',
+    () async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawColor(const ui.Color(0xffe76814), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final original = await picture.toImage(960, 480);
+      final data = (await original.toByteData(format: ui.ImageByteFormat.png))!;
+      original.dispose();
+      picture.dispose();
+      final input = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+
+      final avatar = await prepareProfilePhoto(input);
+      expect(avatar.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      final avatarCodec = await ui.instantiateImageCodec(avatar);
+      final avatarFrame = (await avatarCodec.getNextFrame()).image;
+      expect(avatarFrame.width, 768);
+      expect(avatarFrame.height, 384);
+      avatarFrame.dispose();
+      avatarCodec.dispose();
+
+      final document = await prepareDriverDocumentPhoto(input);
+      expect(document.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      final docCodec = await ui.instantiateImageCodec(document);
+      final documentFrame = (await docCodec.getNextFrame()).image;
+      expect(documentFrame.width, 960);
+      expect(documentFrame.height, 480);
+      documentFrame.dispose();
+      docCodec.dispose();
     },
   );
 

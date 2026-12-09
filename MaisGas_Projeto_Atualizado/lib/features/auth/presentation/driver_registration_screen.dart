@@ -7,6 +7,7 @@ import '../../../core/services/driver_document_photo.dart';
 import '../../../shared/widgets/logout_button.dart';
 import '../../home/presentation/vendor_main_screen.dart';
 import '../../profile/presentation/account_profile_screen.dart';
+import 'driver_approval_pending_panel.dart';
 
 class DriverRegistrationScreen extends StatefulWidget {
   const DriverRegistrationScreen({super.key});
@@ -29,6 +30,8 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   bool _trained = false;
   bool _busy = false;
   bool _loading = true;
+  bool _checkingApproval = false;
+  String? _approvalFeedback;
   String? _uploadingKind;
   String? _photoError;
   String? _error;
@@ -40,16 +43,68 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     _load();
   }
 
+  Future<Map<String, dynamic>?> _readDriver(String id) => _client
+      .from('drivers')
+      .select('approval_status,rejection_reason')
+      .eq('id', id)
+      .maybeSingle();
+
+  void _openDriverPanel() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const VendorMainScreen()),
+    );
+  }
+
+  Future<void> _refreshApproval() async {
+    if (_checkingApproval) return;
+    setState(() {
+      _checkingApproval = true;
+      _approvalFeedback = null;
+    });
+    final animationTime = Future<void>.delayed(
+      MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 400),
+    );
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) throw const AuthException('Sessão necessária.');
+      final driver = await _readDriver(
+        user.id,
+      ).timeout(const Duration(seconds: 12));
+      await animationTime;
+      if (!mounted || _client.auth.currentUser?.id != user.id) return;
+      final status = driver?['approval_status'];
+      setState(() {
+        _driver = driver;
+        _approvalFeedback = status == 'pending'
+            ? 'Consulta concluída: o cadastro continua em análise.'
+            : null;
+        if (driver == null || status == 'rejected') _step = 0;
+        _error = driver == null
+            ? 'Não encontramos um cadastro em análise. Verifique os seus dados.'
+            : null;
+      });
+      if (status == 'approved') _openDriverPanel();
+    } catch (_) {
+      await animationTime;
+      if (mounted) {
+        setState(
+          () => _approvalFeedback =
+              'Não foi possível verificar agora. Confirme a ligação e tente novamente.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingApproval = false);
+    }
+  }
+
   Future<void> _load() async {
     try {
       final id = _client.auth.currentUser!.id;
       final profile = await ContactProfileService.instance.load();
       final profileReady = await ContactProfileService.instance.isComplete();
-      final driver = await _client
-          .from('drivers')
-          .select('approval_status,rejection_reason')
-          .eq('id', id)
-          .maybeSingle();
+      final driver = await _readDriver(id);
       if (!mounted) return;
       _name = profile.name;
       _phone = profile.phone;
@@ -60,9 +115,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
         _error = null;
       });
       if (driver?['approval_status'] == 'approved') {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const VendorMainScreen()),
-        );
+        _openDriverPanel();
       }
     } catch (_) {
       if (mounted)
@@ -111,11 +164,14 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
       final message = switch (error) {
         AuthException() =>
           'A sessão terminou. Volte a entrar e tente enviar a fotografia.',
-        FormatException(message: 'driver_photo_size') => 'A imagem é demasiado grande. Escolha uma fotografia com até 25 MB ou tire outra.',
+        FormatException(message: 'driver_photo_size') =>
+          'A imagem é demasiado grande. Escolha uma fotografia com até 25 MB ou tire outra.',
         FormatException(message: 'driver_photo_dimensions') =>
           'Escolha uma fotografia legível, sem cortes e com tamanho normal.',
-        FormatException() => 'Não foi possível ler a imagem. Experimente uma fotografia JPG, PNG ou WebP.',
-        _ => 'Não foi possível enviar a fotografia. Verifique a ligação e tente novamente.',
+        FormatException() =>
+          'Não foi possível ler a imagem. Experimente uma fotografia JPG, PNG ou WebP.',
+        _ =>
+          'Não foi possível enviar a fotografia. Verifique a ligação e tente novamente.',
       };
       setState(() => _photoError = message);
     } finally {
@@ -136,7 +192,8 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   Future<void> _next() async {
     if (!_profileReady) {
       setState(
-        () => _error = 'Complete o nome, o telefone e a fotografia de perfil para continuar.',
+        () => _error =
+            'Complete o nome, o telefone e a fotografia de perfil para continuar.',
       );
       return;
     }
@@ -236,14 +293,10 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                 ),
               ],
               if (_driver?['approval_status'] == 'pending') ...[
-                const Icon(Icons.hourglass_top, size: 56),
-                const Text('Cadastro enviado para aprovação'),
-                const Text(
-                  'A equipa vai verificar os seus dados e documentos. Poderá aceitar entregas depois da aprovação.',
-                ),
-                FilledButton(
-                  onPressed: _busy ? null : _load,
-                  child: const Text('Verificar aprovação'),
+                DriverApprovalPendingPanel(
+                  checking: _checkingApproval,
+                  feedback: _approvalFeedback,
+                  onCheck: _refreshApproval,
                 ),
               ] else if (_driver?['approval_status'] != 'approved') ...[
                 if (_driver?['approval_status'] == 'rejected')
@@ -265,7 +318,9 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                                 : 'Completar perfil',
                           ),
                           subtitle: Text(
-                            _profileReady ? '$_name · $_phone' : 'Nome, telefone e fotografia são obrigatórios.',
+                            _profileReady
+                                ? '$_name · $_phone'
+                                : 'Nome, telefone e fotografia são obrigatórios.',
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: _busy ? null : _editProfile,
