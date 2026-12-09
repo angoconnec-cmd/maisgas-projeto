@@ -1,3 +1,4 @@
+import '../../android_install/android_install_offer.dart';
 import '../../messages/presentation/admin_inbox_screen.dart';
 import '../../../shared/widgets/account_menu.dart';
 import '../../../shared/widgets/live_delivery_map.dart';
@@ -119,6 +120,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 14),
+          const AndroidInstallOffer(),
           FutureBuilder<bool>(
             future: _profileReady,
             builder: (context, snapshot) => snapshot.data == false

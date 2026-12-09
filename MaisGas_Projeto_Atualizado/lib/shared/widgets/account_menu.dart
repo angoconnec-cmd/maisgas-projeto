@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../features/android_install/android_install_offer.dart';
 import '../../features/legal/presentation/legal_document_screen.dart';
 import '../../features/support/presentation/support_screen.dart';
 import 'logout_button.dart';
@@ -111,6 +112,29 @@ class AccountMenu extends StatelessWidget {
                 });
               },
             ),
+            if (AndroidInstallOffer.availableOnDevice)
+              ListTile(
+                leading: const Icon(Icons.install_mobile_outlined),
+                title: const Text('Instalar +Gás'),
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  _select(context, () {
+                    navigator.push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(
+                          appBar: AppBar(title: const Text('Instalar +Gás')),
+                          body: ListView(
+                            padding: const EdgeInsets.all(20),
+                            children: const [
+                              AndroidInstallOffer(alwaysShow: true),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  });
+                },
+              ),
             const Divider(),
             ListTile(
               leading: const Icon(Icons.description_outlined),

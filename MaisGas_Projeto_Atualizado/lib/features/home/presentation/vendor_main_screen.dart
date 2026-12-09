@@ -1,3 +1,4 @@
+import '../../android_install/android_install_offer.dart';
 import '../../messages/presentation/admin_inbox_screen.dart';
 import '../../../shared/widgets/account_menu.dart';
 import '../../../core/services/driver_location_service.dart';
@@ -175,6 +176,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(20),
             children: [
+              const AndroidInstallOffer(),
               DropdownButtonFormField<String>(
                 key: ValueKey(selected),
                 initialValue: selected,

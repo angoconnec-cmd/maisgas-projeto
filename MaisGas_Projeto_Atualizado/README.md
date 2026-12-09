@@ -96,3 +96,17 @@ a sessão correspondente. As mensagens do pedido de recuperação não
 distinguem endereços registados de não registados. Nunca peça uma senha
 por chat. Se o Google OAuth não estiver configurado, não mostre um botão
 que pareça funcional.
+
+## Instalação pelo site
+
+Depois de iniciar sessão no site num navegador Android, o painel inicial
+sugere **Instalar +Gás** se o canal oficial tiver um manifesto válido.
+Dispensar a sugestão para a versão actual não retira o atalho no menu ☰.
+O site lê o mesmo manifesto privado do canal oficial Android: publica-se
+primeiro o APK assinado e, só depois de o verificar, substitui-se
+`android.json`. Não é preciso alterar o site a cada versão.
+
+O APK só começa a descarregar depois da confirmação e usa uma ligação
+temporária de leitura. A instalação e as permissões são confirmadas no
+próprio telefone. O atalho não aparece no iPhone, no computador, sem sessão
+ou na aplicação Android já instalada.
