@@ -57,7 +57,10 @@ function fakeBackend() {
       }
     },
     from(name) {
-      const q={select:()=>q,eq:()=>q,async single(){return name==="orders"?ok(order):{error:{code:"unexpected_table"}}}};
+      const q={select:()=>q,eq:()=>q,async in(key, ids) {
+        assertMock(name==="profiles" && key==="id" && ids.includes(order.customer_id));
+        return ok([{id:order.customer_id,name:"Cliente Teste"}, {id:order.driver_id,name:"Entregador Teste"}]);
+      },async single(){return name==="orders"?ok(order):{error:{code:"unexpected_table"}}}};
       return q;
     },
   })};

@@ -6,7 +6,7 @@ const root = process.argv[2] || __dirname;
 const source = path.join(root, 'MaisGas_Projeto_Atualizado/web/admin');
 const fake = function() {
   const now = '2026-12-08T12:14:00Z', id = 'c825cad7-1efd-4d65-9d11-5f32737ff3a1';
-  const row = {id,status:'on_the_way', quantity:2,product_id:'p1',product_name:'Botija 12 kg',zone_id:'z1',zone_name:'Namibe',created_at:now,total:3000};
+  const row = {id,status:'on_the_way', quantity:2,product_id:'p1',product_name:'Botija 12 kg',zone_id:'z1',zone_name:'Namibe',created_at:now,total:3600,gas_price:1800,delivery_fee:0,payment_method:'cash',customer_id:id,driver_id:null,address:{label:'Casa',street:'Rua de teste',reference:'Portão verde',lat:-15.2,lng:12.1,pin_x:null}};
   const account = {id,role:'customer',state:'active',name:'Cliente Teste',email:'user@example.invalid',phone:'0000',last_sign_in_at:now};
   const driver = {id,approval_status:'pending',plate:'TESTE',training_completed:true,doc_bi_path:'one',doc_licence_path:'two',doc_vehicle_path:'three'};
   const events = [{event:'created',created_at:now},{event:'on_the_way',created_at:'2026-12-08T12:15:00Z'}];
@@ -19,6 +19,7 @@ const fake = function() {
     created_at:now,
   })).reverse();
   window.calls = [];
+  window.setOrderAddress = (value) => { row.address = value; };
   window.resetDriver = (fields={}) => Object.assign(driver, {approval_status:"pending", rejection_reason:null, training_completed:true, doc_vehicle_path:"three"}, fields);
   let user = null;
   const result = (data) => ({data});
@@ -105,9 +106,25 @@ const fake = function() {
     await seen('1 registo');
     assert.equal((await call('admin_list_orders')).p_queue,'late');
     await page.locator('#filter-zone').selectOption('z1');await page.waitForFunction(()=>window.calls.some(x=>x[0]==='admin_list_orders'&&x[1]?.p_zone==='z1'));
-    await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
+    await page.locator('#search').fill('#C825CAD7');
+    await page.getByRole('button',{name:'Pesquisar',exact:true}).click();
+    await page.waitForFunction(()=>window.calls.some(x=>x[0]==='admin_list_orders'&&x[1]?.p_search==='C825CAD7'));
+    await page.getByRole('button',{name:'Ver detalhes do pedido #C825CAD7'}).click();
     await seen('Linha do tempo');await seen('Saiu para entrega');
-    await seen('Histórico da conversa do pedido');
+    const details = page.getByRole('dialog');
+    for (const value of ['Cliente Teste','Casa','Rua de teste','Ponto de referência: Portão verde','Dinheiro','3.600 Kz','1.800 Kz','0 Kz','Sem entregador atribuído']) await seen(value);
+    assert.equal(await details.getByText(/pin_x|12\.1|sonangol-|\bcash\b/).count(),0);
+    assert.equal(await details.evaluate(el=>el.scrollWidth <= el.clientWidth),true);
+    assert.equal(await page.locator('#records .table-wrap').evaluate(el=>el.scrollWidth <= el.clientWidth),true);
+    assert.equal(await details.locator('code').isVisible(),false);
+    await details.getByText('Identificador completo',{exact:true}).click();
+    await seen('c825cad7-1efd-4d65-9d11-5f32737ff3a1');
+    await details.getByText('Identificador completo',{exact:true}).click();
+    if (process.env.ORDERS_SCREENSHOT) {
+      await details.evaluate(el=>{el.scrollTop=0});
+      await page.screenshot({path:process.env.ORDERS_SCREENSHOT});
+    }
+    await details.locator('summary').filter({hasText:'Histórico da conversa do pedido'}).click();
     const conversation = page.getByRole('region',{name:'Histórico da conversa do pedido'});
     const reason = conversation.getByLabel('Motivo da consulta');
     const review = conversation.getByRole('button',{name:'Consultar conversa',exact:true});
@@ -153,8 +170,17 @@ const fake = function() {
     await review.click();
     await page.waitForFunction(()=>typeof window.finishOrderChat==='function');
     await page.getByRole('button',{name:'Fechar',exact:true}).click();
-    await page.getByRole('button',{name:'Contas',exact:true}).click();
     await page.evaluate(()=>window.finishOrderChat());
+    await page.evaluate(()=>window.setOrderAddress(JSON.stringify({street:'Rua antiga',reference:'Escola'})));
+    await page.getByRole('button',{name:'Ver detalhes do pedido #C825CAD7'}).click();
+    await seen('Rua antiga');
+    await seen('Ponto de referência: Escola');
+    await page.getByRole('button',{name:'Fechar',exact:true}).click();
+    await page.evaluate(()=>window.setOrderAddress({lat:-15.2,lng:12.1}));
+    await page.getByRole('button',{name:'Ver detalhes do pedido #C825CAD7'}).click();
+    await seen('Morada não disponível');
+    await page.getByRole('button',{name:'Fechar',exact:true}).click();
+    await page.getByRole('button',{name:'Contas',exact:true}).click();
     assert.equal(await page.locator('.order-chat-review').count(),0);
     assert.equal(await page.getByText('Mensagem de uma consulta fechada',{exact:true}).count(),0);
     await seen('Último acesso');
@@ -223,6 +249,6 @@ const fake = function() {
     await seen('Sessão terminada.');
     assert.equal(await page.locator('#app').isVisible(),false);
     assert.deepEqual(errors,[]);
-    console.log('PASS: login denial, overview, queue/zone filters, timeline, scoped order chat review (reason, paging, access rejection, safe rendering, modal cleanup), mobile fit, account search, reason gating, block/unblock, audit, literal individual message, approval and logout (isolated mocks).');
+    console.log('PASS: login denial, overview, queue/zone/reference filters, readable order details, timeline, scoped order chat review (reason, paging, access rejection, safe rendering, modal cleanup), mobile fit, account search, reason gating, block/unblock, audit, literal individual message, approval and logout (isolated mocks).');
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exit(1)});

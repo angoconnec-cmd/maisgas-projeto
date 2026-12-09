@@ -67,7 +67,7 @@ const sections = {
   orders: {
     title: "Pedidos",
     columns: ["id", "status", "item_summary", "total", "zone_name", "created_at"],
-    headers: ["Pedido", "Estado", "Itens", "Total (Kz)", "Zona", "Criado em"],
+    headers: ["Pedido e produto", "Estado", "Zona", "Total", "Criado em"],
     search: "id",
     filters: [
       "created",
@@ -284,6 +284,7 @@ function selectTab(next, filters = {}, invoke = true) {
   $("records").hidden = tab === "overview" || tab === "support";
   $("records").dataset.view = tab;
   $("drivers-intro").hidden = tab !== "drivers";
+  $("orders-intro").hidden = tab !== "orders";
   $("support").hidden = tab !== "support";
   $("support-rows").replaceChildren();
   $("support-count").textContent = "";
@@ -299,7 +300,7 @@ function selectTab(next, filters = {}, invoke = true) {
   $("filter-state").hidden = tab !== "profiles";
   $("filter-zone").hidden = $("queue").hidden = tab !== "orders";
   $("create").hidden = !["products", "zones"].includes(tab);
-  $("search").placeholder = tab === "orders" ? "ID completo do pedido"
+  $("search").placeholder = tab === "orders" ? "Referência ou ID do pedido"
     : tab === "drivers" ? "Pesquisar matrícula"
     : tab === "profiles" ? "Nome, email, telefone ou ID" : "Pesquisar nome";
   return invoke ? action(load) : load();
@@ -345,11 +346,60 @@ function blankRow(message, count) {
   tr.append(td);
   return tr;
 }
+const paymentLabels = {cash: "Dinheiro", multicaixa: "Multicaixa"};
+const orderReference = (id) => String(id).slice(0, 8).toUpperCase();
+const cleanText = (value) => typeof value === "string" ? value.trim() : "";
+function money(value) {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "Não registado";
+  const amount = fmt.formatToParts(value).map((part) => part.type === "group" ? "." : part.value).join("");
+  return `${amount} Kz`;
+}
 function orderSummary(row) {
-  return {...row,
-    zone_name: row.zone_name || row.zone_id,
-    item_summary: row.quantity == null ? "—" : `${row.quantity} × ${row.product_name || row.product_id || "botija(s)"}`,
+  return {...row, item_summary: orderItems(row.quantity, row.product_name)};
+}
+function orderItems(quantity, product) {
+  return [quantity == null ? "" : `${quantity} ×`, cleanText(product) || "Botija de gás"].filter(Boolean).join(" ");
+}
+function readableAddress(raw) {
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch {
+      return /^\s*[{}\[\]]/.test(raw) ? {} : {street: cleanText(raw)};
+    }
+    if (typeof raw === "string") return {street: cleanText(raw)};
+  }
+  return {label: cleanText(raw?.label), street: cleanText(raw?.street), reference: cleanText(raw?.reference)};
+}
+function orderStatus(value) {
+  const chip = statusCell(Object.hasOwn(labels, value) ? value : null);
+  if (["accepted", "buying", "on_the_way"].includes(value)) chip.classList.add("badge-operating");
+  return chip;
+}
+function orderTime(value) {
+  if (!value) return node("span", "Sem horário");
+  const time = node("time", formatTime(value));
+  time.dateTime = value;
+  return time;
+}
+function orderListRow(order) {
+  const tr = node("tr");
+  tr.className = "order-row";
+  tr.setAttribute("role", "row");
+  const cell = (kind, ...content) => {
+    const td = node("td");
+    td.className = `order-list-${kind}`;
+    td.setAttribute("role", "cell");
+    td.append(...content);
+    tr.append(td);
   };
+  cell("name", node("strong", order.item_summary), node("small", `#${orderReference(order.id)}`));
+  cell("status", orderStatus(order.status));
+  cell("zone", node("span", order.zone_name || "Zona não disponível"));
+  cell("total", node("strong", money(order.total)));
+  cell("date", orderTime(order.created_at));
+  const button = tableAction("Ver detalhes", () => detail(order, "orders"));
+  button.setAttribute("aria-label", `Ver detalhes do pedido #${orderReference(order.id)}`);
+  cell("action", button);
+  return tr;
 }
 function metric(label, value, config) {
   const card = node("article");
@@ -389,9 +439,9 @@ async function showOverview(version) {
   $("recent").replaceChildren(...(recent.rows || []).map((item) => {
     const order = orderSummary(item);
     const tr = node("tr");
-    const status = node("td"); status.append(statusCell(order.status));
+    const status = node("td"); status.append(orderStatus(order.status));
     const cell = node("td"); cell.append(tableAction("Ver detalhes", () => detail(order, "orders")));
-    tr.append(node("td", order.id), status, node("td", order.zone_name || "—"),
+    tr.append(node("td", `#${orderReference(order.id)}`), status, node("td", order.zone_name || "Zona não disponível"),
       node("td", order.item_summary), node("td", formatTime(order.created_at)), cell);
     return tr;
   }));
@@ -407,14 +457,15 @@ async function showRecords(version) {
       p_state: $("filter-state").value || null, p_offset: page * pageSize, p_limit: pageSize,
     }));
   } else if (tab === "orders") {
-    if (search && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(search)) {
-      notify("Introduza o identificador completo do pedido.");
+    const reference = search.replace(/^#/, "");
+    if (search && !/^(?:[0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(reference)) {
+      notify("Introduza a referência de 8 caracteres ou o ID completo do pedido.");
       return;
     }
     const zone = $("filter-zone").value;
     const [listing, zoneOptions] = await Promise.all([
       orderList({p_queue: $("queue").value || null, p_status: $("filter").value || null,
-        p_zone: zone || null, p_search: search || null, p_offset: page * pageSize, p_limit: pageSize}).then(checked),
+        p_zone: zone || null, p_search: reference || null, p_offset: page * pageSize, p_limit: pageSize}).then(checked),
       client.from("zones").select("id,name").order("name").then(checked),
     ]);
     if (version !== generation || !authorized) return;
@@ -448,6 +499,7 @@ async function showRecords(version) {
   $("thead").replaceChildren(head);
   $("tbody").replaceChildren(...rows.map((row) => {
     if (driversView) return driverListRow(row, driverProfiles.get(row.id));
+    if (tab === "orders") return orderListRow(row);
     const tr = node("tr");
     for (const key of section.columns) {
       const td = node("td");
@@ -461,7 +513,7 @@ async function showRecords(version) {
     tr.append(td);
     return tr;
   }));
-  if (!rows.length) $("tbody").append(blankRow(driversView ? "Nenhuma candidatura encontrada. Experimente outro filtro." : "Nenhum registo encontrado.", section.headers.length + 1));
+  if (!rows.length) $("tbody").append(blankRow(driversView ? "Nenhuma candidatura encontrada. Experimente outro filtro." : tab === "orders" ? "Nenhum pedido encontrado. Experimente outro filtro." : "Nenhum registo encontrado.", section.headers.length + 1));
   $("count").textContent = `${fmt.format(total)} ${total === 1 ? "registo" : "registos"}`;
   $("page").textContent = `Página ${page + 1} de ${Math.max(1, Math.ceil(total / pageSize))}`;
   $("previous").disabled = page === 0;
@@ -624,7 +676,8 @@ async function load() {
 }
 function openDialog(title, layout = "") {
   $("dialog").dataset.layout = layout;
-  $("dialog-kicker").hidden = layout !== "driver-review";
+  $("dialog-kicker").hidden = !["driver-review", "order-review"].includes(layout);
+  $("dialog-kicker").textContent = layout === "order-review" ? "Ficha do pedido" : "Revisão de candidatura";
   $("dialog-title").textContent = title;
   $("fields").replaceChildren();
   saveAction = null;
@@ -716,7 +769,7 @@ function detailButton(label, callback, cssClass = "") {
   button.onclick = () => action(callback);
   $("fields").append(button);
 }
-function appendOrderConversation(orderId) {
+function appendOrderConversation(orderId, container = $("fields")) {
   const dialog = $("dialog");
   const version = authorizationVersion;
   const pageLimit = 50;
@@ -756,7 +809,7 @@ function appendOrderConversation(orderId) {
   history.setAttribute("aria-label", "Mensagens da conversa");
   history.hidden = true;
   section.append(heading, info, label, reason, actions, status, history);
-  $("fields").append(section);
+  container.append(section);
 
   let reviewedReason = null;
   let beforeId = null;
@@ -852,7 +905,7 @@ function appendOrderConversation(orderId) {
 $("dialog").addEventListener("close", () => {
   if (!$("dialog").open) $("fields").replaceChildren();
 });
-function appendSupportRequeue(order, ticket) {
+function appendSupportRequeue(order, ticket, container = $("fields")) {
   if (order.status !== "accepted" || !order.driver_id || ticket.order_id !== order.id ||
       !["open", "in_progress"].includes(ticket.status) ||
       !["change_driver", "no_show"].includes(ticket.category)) return;
@@ -922,7 +975,7 @@ function appendSupportRequeue(order, ticket) {
   confirm.addEventListener("change", validate);
   validate();
   section.append(title, summary, reasonLabel, reason, checkLabel, relaunch);
-  $("fields").append(section);
+  container.append(section);
 }
 const driverDocuments = [
   ["doc_bi_path", "Bilhete de identidade", "BI"],
@@ -1154,6 +1207,103 @@ function renderDriverReview(row, driver, profile) {
   $("fields").replaceChildren(root);
 }
 
+async function orderNames(order, row) {
+  const ids = [...new Set([order.customer_id, order.driver_id].filter(Boolean))];
+  const optional = async (query, fallback) => {
+    try { return checked(await query) ?? fallback; } catch { return fallback; }
+  };
+  const [people, product, zone] = await Promise.all([
+    ids.length ? optional(client.from("profiles").select("id,name").in("id", ids), []) : [],
+    row.product_name && row.product_id === order.product_id ? {name: row.product_name}
+      : order.product_id ? optional(client.from("products").select("name").eq("id", order.product_id).single(), null) : null,
+    row.zone_name && row.zone_id === order.zone_id ? {name: row.zone_name}
+      : order.zone_id ? optional(client.from("zones").select("name").eq("id", order.zone_id).single(), null) : null,
+  ]);
+  const named = (id) => cleanText(people.find((person) => person.id === id)?.name);
+  return {customer: named(order.customer_id) || "Nome não disponível",
+    driver: order.driver_id ? named(order.driver_id) || "Nome não disponível" : "Sem entregador atribuído",
+    product: cleanText(product?.name), zone: cleanText(zone?.name) || "Zona não disponível"};
+}
+function orderPanel(title, css) {
+  const section = node("section");
+  section.className = `order-panel ${css}`;
+  section.append(node("h3", title));
+  return section;
+}
+function renderOrderReview(order, timeline, names, supportTicket) {
+  openDialog(`Pedido #${orderReference(order.id)}`, "order-review");
+  const root = node("div");
+  root.className = "order-review-body";
+  const summary = node("section");
+  summary.className = "order-summary";
+  const item = node("div");
+  item.append(orderStatus(order.status), node("h3", orderItems(order.quantity, names.product)),
+    node("p", `${names.zone} · Criado ${formatTime(order.created_at)}`));
+  const total = node("div");
+  total.className = "order-total";
+  total.append(node("small", "Total do pedido"), node("strong", money(order.total)));
+  summary.append(item, total);
+  root.append(summary);
+  if (supportTicket) {
+    const back = tableAction("Voltar ao atendimento", () => openSupportTicket(supportTicket.id));
+    back.classList.add("order-back");
+    root.append(back);
+    appendSupportRequeue(order, supportTicket, root);
+  }
+  const delivery = orderPanel("Entrega", "order-delivery");
+  const facts = node("dl");
+  facts.className = "order-facts";
+  driverFact(facts, "Cliente", names.customer);
+  driverFact(facts, "Entregador", names.driver);
+  const address = readableAddress(order.address);
+  const addressGroup = node("div");
+  addressGroup.className = "order-address";
+  const description = node("dd");
+  if (address.label) description.append(node("small", address.label));
+  description.append(node("strong", address.street || (address.label || address.reference ? "Rua não indicada" : "Morada não disponível")));
+  if (address.reference) description.append(node("small", `Ponto de referência: ${address.reference}`));
+  addressGroup.append(node("dt", "Morada de entrega"), description);
+  facts.append(addressGroup);
+  delivery.append(facts);
+  const payment = orderPanel("Pagamento", "order-payment");
+  const charges = node("dl");
+  charges.className = "order-charges";
+  driverFact(charges, "Método", supportLabel(paymentLabels, order.payment_method) === "—" ? "Não indicado" : paymentLabels[order.payment_method]);
+  driverFact(charges, "Gás por botija", money(order.gas_price));
+  driverFact(charges, "Taxa de entrega", money(order.delivery_fee));
+  payment.append(charges);
+  root.append(delivery, payment);
+  const progress = orderPanel("Linha do tempo", "order-progress");
+  const list = node("ol");
+  list.className = "order-timeline";
+  const eventLabels = {created: "Pedido criado", assigned: "Entregador atribuído", requeued: "Devolvido à procura", buying: "Em recolha", on_the_way: "Saiu para entrega", delivered: "Entregue", cancelled: "Cancelado", out_of_stock: "Sem stock"};
+  const events = [...(timeline || [])];
+  for (const [event, created_at] of [["created", order.created_at], ["assigned", order.accepted_at], ["delivered", order.delivered_at]]) {
+    if (created_at && !events.some((entry) => entry.event === event)) events.push({event, created_at});
+  }
+  events.sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at)).forEach((event) => {
+    const li = node("li");
+    li.append(node("strong", Object.hasOwn(eventLabels, event.event) ? eventLabels[event.event] : "Actualização do pedido"), orderTime(event.created_at));
+    list.append(li);
+  });
+  progress.append(events.length ? list : node("p", "Sem eventos com horário registado."));
+  root.append(progress);
+  const chat = node("details");
+  chat.className = "order-disclosure";
+  chat.append(node("summary", "Histórico da conversa do pedido"));
+  appendOrderConversation(order.id, chat);
+  chat.querySelector("h3").classList.add("visually-hidden");
+  root.append(chat);
+  const technical = node("details");
+  technical.className = "order-disclosure";
+  technical.append(node("summary", "Identificador completo"));
+  const identifier = node("code", order.id);
+  technical.append(identifier);
+  root.append(technical);
+  $("fields").replaceChildren(root);
+  $("dialog").scrollTop = 0;
+}
+
 async function detail(row, view = tab, supportTicket = null) {
   if (!authorized) return;
   if (view === "products" || view === "zones") {
@@ -1260,46 +1410,9 @@ async function detail(row, view = tab, supportTicket = null) {
       client.rpc("admin_order_timeline", {p_order_id: row.id}).then(checked),
     ]);
     if (!authorized || version !== authorizationVersion) return;
-    openDialog("Detalhes do pedido");
-    const names = {
-      id: "Pedido",
-      customer_id: "Cliente",
-      driver_id: "Entregador",
-      product_id: "Produto",
-      quantity: "Quantidade",
-      zone_id: "Zona",
-      address: "Morada",
-      gas_price: "Preço do gás",
-      delivery_fee: "Taxa de entrega",
-      total: "Total em Kz",
-      payment_method: "Pagamento",
-      status: "Estado",
-      created_at: "Criado",
-      accepted_at: "Aceite",
-      delivered_at: "Entregue",
-    };
-    const title = node("h3", "Linha do tempo");
-    const list = node("ol");
-    list.className = "event-list timeline";
-    const eventLabels = {created: "Pedido criado", assigned: "Entregador atribuído", requeued: "Devolvido à procura", buying: "Em recolha", on_the_way: "Saiu para entrega", delivered: "Entregue", cancelled: "Cancelado", out_of_stock: "Sem stock"};
-    for (const event of [...(timeline || [])].sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
-      const li = node("li"); li.append(node("strong", eventLabels[event.event] || event.event), node("p", formatTime(event.created_at))); list.append(li);
-    }
-    if (!list.children.length) list.append(node("li", "Sem eventos com horário registado."));
-    $("fields").append(title, list);
-    if (supportTicket) {
-      $("fields").append(tableAction("Voltar ao atendimento", () => openSupportTicket(supportTicket.id)));
-      appendSupportRequeue(order, supportTicket);
-    }
-    appendOrderConversation(order.id);
-    $("fields").append(node("h3", "Dados do pedido"));
-    for (const [key, value] of Object.entries(order))
-      detailLine(
-        names[key],
-        typeof value === "object" && value !== null
-          ? JSON.stringify(value)
-          : display(value, key),
-      );
+    const names = await orderNames(order, row);
+    if (!authorized || version !== authorizationVersion) return;
+    renderOrderReview(order, timeline, names, supportTicket);
     return order;
   }
 }
