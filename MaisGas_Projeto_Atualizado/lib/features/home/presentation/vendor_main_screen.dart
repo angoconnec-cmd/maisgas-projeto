@@ -13,7 +13,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../orders/data/order_conversation_repository.dart';
 
@@ -728,7 +727,6 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                     driverView: true,
                     fullscreen: true,
                     showTiles: widget.showMapTiles,
-                    onOpenExternal: () => _navigate(destination),
                     onShareLocation: stage == 2 && _sharingId != id
                         ? () => _shareLocation(id)
                         : null,
@@ -756,6 +754,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
               orderId: id,
               destination: destination,
               compact: true,
+              showGoogleExplore: false,
             ),
           ),
       ],
@@ -778,22 +777,6 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
         ),
       ),
     ];
-  }
-
-  Future<void> _navigate(LatLng destination) async {
-    final uri = Uri.https('www.google.com', '/maps/dir/', {
-      'api': '1',
-      'destination': '${destination.latitude},${destination.longitude}',
-    });
-    try {
-      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-    } catch (_) {
-      // Keep the street and reference available even without a maps app.
-    }
-    if (mounted)
-      _message(
-        'Não foi possível abrir a navegação. Use a morada e a referência do pedido.',
-      );
   }
 
   List<Widget> _historyContent() => [

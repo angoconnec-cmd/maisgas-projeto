@@ -241,6 +241,7 @@ void main() {
       await _tap(tester, 'Pedidos');
       await _tap(tester, 'Ver oferta');
       expect(find.text('Taxa de entrega: 1.900 Kz'), findsOneWidget);
+      expect(find.text('Direcções no Google Maps'), findsNothing);
       expect(find.text('Rua de teste 49'), findsNothing);
       expect(find.text('+244900000111'), findsNothing);
       expect(contacts.requested, isEmpty);
@@ -254,7 +255,7 @@ void main() {
       expect(find.text('Partilhar GPS'), findsOneWidget);
       await _tap(tester, 'Abrir navegação');
       expect(find.text('Navegação no +Gás'), findsOneWidget);
-      expect(find.text('Rotas no Google Maps (externo)'), findsOneWidget);
+      expect(find.text('Direcções no Google Maps'), findsOneWidget);
       expect(find.text('Referência: Portão castanho'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();

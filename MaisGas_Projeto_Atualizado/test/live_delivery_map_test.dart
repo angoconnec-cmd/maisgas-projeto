@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mais_gas/core/geo/delivery_destination.dart';
+import 'package:mais_gas/core/geo/google_maps_links.dart';
 import 'package:mais_gas/shared/widgets/live_delivery_map.dart';
 
 const destination = LatLng(-15.1961, 12.1522);
@@ -24,7 +25,7 @@ void main() {
     tester,
   ) async {
     final fixes = StreamController<DeliveryFix>();
-    var opens = 0;
+    final opens = <Uri>[];
     var shares = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -37,7 +38,10 @@ void main() {
             destination: destination,
             street: 'Rua de Teste',
             reference: 'Portão azul',
-            onOpenExternal: () => opens++,
+            openGoogleLink: (uri) async {
+              opens.add(uri);
+              return true;
+            },
             onShareLocation: () async {
               shares++;
               return true;
@@ -54,14 +58,15 @@ void main() {
     expect(find.text('Rua de Teste'), findsOneWidget);
     expect(find.text('Referência: Portão azul'), findsOneWidget);
     expect(shares, 0);
-    expect(opens, 0);
+    expect(opens, isEmpty);
     await tester.tap(find.text('Partilhar GPS com o cliente'));
     await tester.pumpAndSettle();
     expect(find.text('Partilha iniciada'), findsOneWidget);
     expect(shares, 1);
-    expect(opens, 0);
-    await tester.tap(find.text('Rotas no Google Maps (externo)'));
-    expect(opens, 1);
+    expect(opens, isEmpty);
+    await tester.tap(find.text('Direcções no Google Maps'));
+    await tester.pumpAndSettle();
+    expect(opens.single, GoogleMapsLinks.directions(destination));
     await tester.pumpWidget(const SizedBox());
     unawaited(fixes.close());
   });
@@ -70,6 +75,7 @@ void main() {
     'customer expands in app; missing or stale fix is never called live',
     (tester) async {
       DeliveryFix? latest;
+      final opened = <Uri>[];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -79,6 +85,10 @@ void main() {
               showTiles: false,
               destination: destination,
               readFix: () async => latest,
+              openGoogleLink: (uri) async {
+                opened.add(uri);
+                return true;
+              },
             ),
           ),
         ),
@@ -90,6 +100,11 @@ void main() {
       );
       await tester.tap(find.text('Ver mapa completo'));
       await tester.pumpAndSettle();
+      expect(find.text('Entrega em directo'), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.tap(find.text('Explorar Moçâmedes no Google Maps'));
+      await tester.pumpAndSettle();
+      expect(opened.single, GoogleMapsLinks.explore);
       expect(find.text('Entrega em directo'), findsOneWidget);
       latest = (point: origin, at: DateTime.now());
       await tester.pump(const Duration(seconds: 5));

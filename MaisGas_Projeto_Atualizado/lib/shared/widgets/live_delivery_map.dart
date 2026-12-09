@@ -7,8 +7,10 @@ import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/geo/delivery_destination.dart';
+import '../../core/geo/google_maps_links.dart';
 import '../../core/geo/namibe_region.dart';
 import '../../core/services/supabase_data_service.dart';
+import 'app_notice.dart';
 import 'dark_map_basemap.dart';
 import 'namibe_map.dart';
 
@@ -24,7 +26,8 @@ class LiveDeliveryMap extends StatefulWidget {
     this.fullscreen = false,
     this.driverView = false,
     this.showTiles = true,
-    this.onOpenExternal,
+    this.openGoogleLink,
+    this.showGoogleExplore = true,
     this.onShareLocation,
     this.street,
     this.reference,
@@ -35,7 +38,8 @@ class LiveDeliveryMap extends StatefulWidget {
   final String? orderId, driverId, street, reference;
   final LatLng? destination;
   final bool compact, fullscreen, driverView, showTiles;
-  final VoidCallback? onOpenExternal;
+  final bool showGoogleExplore;
+  final Future<bool> Function(Uri)? openGoogleLink;
   final Future<bool> Function()? onShareLocation;
   final Future<DeliveryFix?> Function()? readFix;
   final Stream<DeliveryFix> Function()? driverFixes;
@@ -240,6 +244,8 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
         : SupabaseDataService.instance.watchOrder(id);
     final destination = widget.destination;
     final showTiles = widget.showTiles;
+    final showGoogleExplore = widget.showGoogleExplore;
+    final openGoogleLink = widget.openGoogleLink;
     final driverId = widget.driverId;
     Widget fullMap({String? assigned, LatLng? target}) => LiveDeliveryMap(
       orderId: id,
@@ -247,6 +253,8 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
       destination: target,
       fullscreen: true,
       showTiles: showTiles,
+      showGoogleExplore: showGoogleExplore,
+      openGoogleLink: openGoogleLink,
       readFix: read,
     );
     Navigator.of(context).push<void>(
@@ -289,6 +297,30 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
       ),
     );
   }
+
+  Future<void> _openGoogle(Uri uri) async {
+    try {
+      if (await (widget.openGoogleLink ?? GoogleMapsLinks.open)(uri)) return;
+    } catch (_) {
+      // Keep the live map and the delivery address available.
+    }
+    if (mounted) {
+      AppNotice.show(
+        context,
+        'Não foi possível abrir o Google Maps. Podes continuar no mapa do +Gás.',
+        tone: AppNoticeTone.warning,
+      );
+    }
+  }
+
+  Widget _googleExploreButton() => Align(
+    alignment: Alignment.centerRight,
+    child: TextButton.icon(
+      onPressed: () => _openGoogle(GoogleMapsLinks.explore),
+      icon: const Icon(Icons.open_in_new),
+      label: const Text('Explorar Moçâmedes no Google Maps'),
+    ),
+  );
 
   Future<void> _share() async {
     final action = widget.onShareLocation;
@@ -473,9 +505,25 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
       ),
     );
     if (!widget.fullscreen) {
-      return SizedBox(height: widget.compact ? 190 : 320, child: map);
+      final preview = SizedBox(height: widget.compact ? 190 : 320, child: map);
+      if (widget.driverView || !widget.showGoogleExplore) return preview;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [preview, _googleExploreButton()],
+      );
     }
-    if (!widget.driverView && destination == null) return map;
+    if (!widget.driverView && destination == null) {
+      if (!widget.showGoogleExplore) return map;
+      return Column(
+        children: [
+          Expanded(child: map),
+          _googleExploreButton(),
+        ],
+      );
+    }
+    final directions = widget.driverView
+        ? GoogleMapsLinks.directions(destination)
+        : null;
     final metres = point != null && destination != null && !stale && !_failed
         ? const Distance().as(LengthUnit.Meter, point, destination)
         : null;
@@ -531,14 +579,16 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
                               : 'Partilhar GPS com o cliente',
                         ),
                       ),
-                    if (widget.onOpenExternal != null)
+                    if (directions != null)
                       TextButton.icon(
-                        onPressed: widget.onOpenExternal,
+                        onPressed: () => _openGoogle(directions),
                         icon: const Icon(Icons.open_in_new),
-                        label: const Text('Rotas no Google Maps (externo)'),
+                        label: const Text('Direcções no Google Maps'),
                       ),
                   ],
                 ),
+              if (!widget.driverView && widget.showGoogleExplore)
+                _googleExploreButton(),
             ],
           ),
         ),
