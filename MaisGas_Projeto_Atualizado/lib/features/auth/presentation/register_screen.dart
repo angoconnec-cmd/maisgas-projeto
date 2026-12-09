@@ -1,7 +1,10 @@
 import 'driver_registration_screen.dart';
+
 import 'package:flutter/material.dart';
 
 import 'google_sign_in_button.dart';
+import 'email_confirmation_screen.dart';
+import 'registration_terms.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/mais_gas_button.dart';
@@ -22,6 +25,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  late Future<TermsRelease?> _legalRelease = TermsRelease.current();
+  bool _accepted = false;
 
   @override
   void dispose() {
@@ -30,7 +35,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  Future<void> _registerWithEmail() async {
+  Future<void> _registerWithEmail(TermsRelease? release) async {
+    if (_isLoading || (release != null && !_accepted)) return;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (!email.contains('@') || password.length < 6) {
@@ -48,15 +54,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final response = await SupabaseAuthService.instance.signUpWithEmail(
         email: email,
         isDriver: widget.isVendor,
+        acceptedTerms: release?.version,
         password: password,
       );
       if (!mounted) return;
       if (response.session == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Confirme o seu email antes de entrar.'),
+        await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(
+            builder: (_) => EmailConfirmationScreen(initialEmail: email),
           ),
         );
+        if (!mounted) return;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -67,18 +75,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(
-            builder: (_) => widget.isVendor
-                ? const DriverRegistrationScreen()
-                : const CustomerMainScreen(),
+            builder: (_) => TermsAccessGate(
+              destination: widget.isVendor
+                  ? const DriverRegistrationScreen()
+                  : const CustomerMainScreen(),
+            ),
           ),
           (route) => false,
         );
       }
-    } catch (error) {
-      if (mounted)
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _accepted = false;
+          _legalRelease = TermsRelease.current();
+        });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possivel criar a conta: $error')),
+          const SnackBar(
+            content: Text(
+              'Não foi possível concluir o registo. Revê os dados e tenta novamente. '
+              'Se já pediste um código, usa a opção de confirmação no login.',
+            ),
+          ),
         );
+      }
     }
     if (mounted) setState(() => _isLoading = false);
   }
@@ -140,19 +160,54 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: 10),
               _buildEmailAndPasswordFields(),
               const SizedBox(height: 24),
-              MaisGasButton(
-                label: 'Criar conta com email',
-                onPressed: _isLoading ? null : _registerWithEmail,
-                isLoading: _isLoading,
-                fullWidth: true,
-              ),
-
-              const SizedBox(height: 32),
-
-              GoogleSignInButton(
-                registration: true,
-                driverForm: widget.isVendor,
-                formBusy: _isLoading,
+              FutureBuilder<TermsRelease?>(
+                future: _legalRelease,
+                builder: (context, snapshot) {
+                  final release = snapshot.data;
+                  final ready =
+                      snapshot.connectionState == ConnectionState.done &&
+                      !snapshot.hasError &&
+                      (release == null || _accepted);
+                  return Column(
+                    children: [
+                      AuthLegalLinks(release: release),
+                      if (release != null)
+                        CheckboxListTile(
+                          value: _accepted,
+                          onChanged: _isLoading
+                              ? null
+                              : (value) =>
+                                    setState(() => _accepted = value == true),
+                          title: const Text(
+                            'Li e aceito os Termos de Utilização',
+                          ),
+                        ),
+                      if (snapshot.hasError) ...[
+                        const Text('Não foi possível verificar os termos.'),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _accepted = false;
+                            _legalRelease = TermsRelease.current();
+                          }),
+                          child: const Text('Tentar novamente'),
+                        ),
+                      ],
+                      MaisGasButton(
+                        label: 'Criar conta com email',
+                        onPressed: _isLoading || !ready
+                            ? null
+                            : () => _registerWithEmail(release),
+                        isLoading: _isLoading,
+                        fullWidth: true,
+                      ),
+                      GoogleSignInButton(
+                        registration: true,
+                        driverForm: widget.isVendor,
+                        formBusy: _isLoading || !ready,
+                      ),
+                    ],
+                  );
+                },
               ),
 
               const SizedBox(height: 48),

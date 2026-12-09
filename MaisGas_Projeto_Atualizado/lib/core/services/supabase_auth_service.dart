@@ -25,6 +25,7 @@ class SupabaseAuthService {
 
   Future<AuthResponse> signUpWithEmail({
     bool isDriver = false,
+    String? acceptedTerms,
     required String email,
     required String password,
   }) async {
@@ -32,8 +33,41 @@ class SupabaseAuthService {
     return _client.auth.signUp(
       email: email,
       password: password,
-      data: {'name': email.split('@').first, 'requested_driver': isDriver},
+      emailRedirectTo: 'https://maisgas-projeto.vercel.app/',
+      data: {
+        'name': email.split('@').first,
+        'requested_driver': isDriver,
+        if (acceptedTerms != null) 'accepted_terms_version': acceptedTerms,
+      },
     );
+  }
+
+  Future<void> resendEmailConfirmation(String email) async {
+    await _client.auth.resend(
+      email: email,
+      type: OtpType.signup,
+      emailRedirectTo: 'https://maisgas-projeto.vercel.app/',
+    );
+  }
+
+  Future<void> verifyEmailConfirmation({
+    required String email,
+    required String code,
+  }) async {
+    if (_client.auth.currentSession != null) {
+      throw const AuthException('Session already active');
+    }
+    await GoogleAuthService.instance.cancelPending();
+    final response = await _client.auth.verifyOTP(
+      email: email,
+      token: code,
+      type: OtpType.signup,
+    );
+    if (response.session == null) {
+      throw const AuthException('Confirmation session unavailable');
+    }
+    // Confirmation consumes the code; the user can now sign in normally.
+    await _client.auth.signOut(scope: SignOutScope.local);
   }
 
   Future<void> requestPhoneOtp(String phone, {bool createUser = false}) {

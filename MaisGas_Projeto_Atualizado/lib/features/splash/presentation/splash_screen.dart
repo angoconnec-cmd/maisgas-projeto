@@ -6,6 +6,7 @@ import '../../../core/services/supabase_auth_service.dart';
 import '../../../shared/widgets/local_gif.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
 import '../../auth/presentation/welcome_features_screen.dart';
+import '../../auth/presentation/registration_terms.dart';
 import '../../home/presentation/customer_main_screen.dart';
 import '../../auth/presentation/driver_registration_screen.dart';
 
@@ -45,9 +46,11 @@ class _SplashScreenState extends State<SplashScreen> {
     try {
       if (Supabase.instance.client.auth.currentSession != null) {
         final driver = await SupabaseAuthService.instance.isDriver();
-        destination = driver
-            ? const DriverRegistrationScreen()
-            : const CustomerMainScreen();
+        destination = TermsAccessGate(
+          destination: driver
+              ? const DriverRegistrationScreen()
+              : const CustomerMainScreen(),
+        );
       }
     } catch (_) {
       // Keep the normal entry screen if the session cannot be resolved.

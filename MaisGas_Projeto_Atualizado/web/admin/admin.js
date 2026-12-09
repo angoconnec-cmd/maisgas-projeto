@@ -17,6 +17,9 @@ const labels = {
   customer: "Cliente",
   driver: "Entregador",
   admin: "Admin",
+  car: "Carro",
+  van: "Carrinha",
+  tricycle: "Triciclo",
   active: "Activo",
   blocked: "Bloqueado",
   created: "Criado",
@@ -905,6 +908,17 @@ function appendSupportRequeue(order, ticket) {
   section.append(title, summary, reasonLabel, reason, checkLabel, relaunch);
   $("fields").append(section);
 }
+async function safeDriverDocumentBlob(file) {
+  if (!(file instanceof Blob) || !file.size || file.size > 5 * 1024 * 1024) throw new Error("invalid document");
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const starts = (offset, signature) => signature.every((value, index) => bytes[offset + index] === value);
+  const type = starts(0, [255, 216, 255]) ? "image/jpeg"
+    : starts(0, [137, 80, 78, 71, 13, 10, 26, 10]) ? "image/png"
+    : (starts(0, [82, 73, 70, 70]) && starts(8, [87, 69, 66, 80])) ? "image/webp" : null;
+  if (!type) throw new Error("invalid document image");
+  // Always render as an image. Never open an untrusted document in a new page.
+  return new Blob([file], {type});
+}
 async function detail(row, view = tab, supportTicket = null) {
   if (!authorized) return;
   if (view === "products" || view === "zones") {
@@ -912,95 +926,145 @@ async function detail(row, view = tab, supportTicket = null) {
     return;
   }
   if (view === "drivers") {
-    const driver = checked(
-      await client
-        .from("drivers")
-        .select(
-          "id,plate,vehicle,identity_number,approval_status,rejection_reason,training_completed,doc_bi_path,doc_licence_path,doc_vehicle_path",
-        )
-        .eq("id", row.id)
-        .single(),
-    );
-    const profile = checked(
-      await client
-        .from("profiles")
-        .select("name,phone")
-        .eq("id", row.id)
-        .single(),
-    );
-    if (!authorized) return;
+    const version = authorizationVersion;
+    const [driverResponse, profileResponse, verificationResponse] = await Promise.all([
+      client.from("drivers").select(
+        "id,plate,vehicle,approval_status,rejection_reason,training_completed",
+      ).eq("id", row.id).single(),
+      client.from("profiles").select("name,phone").eq("id", row.id).single(),
+      row.approval_status === "pending" ? client.rpc("admin_driver_verification", {p_id: row.id}) : null,
+    ]);
+    const driver = checked(driverResponse);
+    const profile = checked(profileResponse);
+    if (!authorized || authorizationVersion !== version) return;
+    const verification = verificationResponse && !verificationResponse.error
+      ? verificationResponse.data : null;
     openDialog(profile.name || "Entregador");
     detailLine("Telefone", profile.phone);
-    detailLine("BI", driver.identity_number);
     detailLine("Matrícula", driver.plate);
+    detailLine("Veículo", display(driver.vehicle, "vehicle"));
     detailLine("Aprovação", display(driver.approval_status, "approval_status"));
     detailLine("Motivo", driver.rejection_reason);
-    for (const [key, label] of [
-      ["doc_bi_path", "Bilhete de identidade"],
-      ["doc_licence_path", "Carta de condução"],
-      ["doc_vehicle_path", "Documento do veículo"],
-    ]) {
-      if (!driver[key]) {
-        detailLine(label, "Por enviar");
-        continue;
-      }
-      detailButton(`Consultar ${label}`, async () => {
-        const path = driver[key];
-        const bucket = path.includes("/driver-docs/")
-          ? "private-delivery-files"
-          : "driver-docs";
-        const result = checked(
-          await client.storage.from(bucket).createSignedUrl(path, 60),
-        );
-        if (!authorized || !$("dialog").open) return;
-        const link = node("a", `Abrir ${label} (válido durante 60 segundos)`);
-        link.href = result.signedUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        $("fields").append(node("p"));
-        $("fields").append(link);
-      });
-    }
+
     if (driver.approval_status === "pending") {
-      field("reason", "Motivo da rejeição", "").required = false;
-      const decide = async (status) => {
-        const reason = $("editor").elements.reason.value.trim();
-        if (status === "rejected" && !reason) {
-          notify("Indique o motivo da rejeição.");
-          return;
+      const section = node("section");
+      section.className = "driver-document-review";
+      $("fields").append(section);
+      const current = () => authorized && version === authorizationVersion &&
+        $("dialog").open && section.isConnected;
+      const opened = new Set();
+      const required = [
+        ["bi", "Bilhete de identidade"],
+        ...(["car", "van"].includes(driver.vehicle) ? [["licence", "Carta de condução"]] : []),
+        ["vehicle", "Documento do veículo"],
+      ];
+      const confirmReview = document.createElement("input");
+      confirmReview.type = "checkbox";
+      let approve;
+      const sync = () => {
+        confirmReview.disabled = !required.every(([kind]) => opened.has(kind));
+        if (approve) approve.disabled = confirmReview.disabled || !confirmReview.checked;
+      };
+      if (verification) {
+        const [year, month, day] = String(verification.birth_date || "").split("-");
+        detailLine("Data de nascimento declarada", day && month && year ? [day, month, year].join("/") : "—");
+        section.append(node("p", "Confirme que o BI corresponde à pessoa e à data declarada. A consulta dos documentos fica registada. Não descarregue nem partilhe cópias."));
+        for (const [kind, label] of required) {
+          const item = node("div");
+          const button = node("button", `Consultar ${label}`);
+          button.type = "button";
+          const preview = node("div");
+          item.append(button, preview);
+          section.append(item);
+          button.onclick = () => action(async () => {
+            if (!current()) return;
+            button.disabled = true;
+            confirmReview.checked = false;
+            opened.delete(kind);
+            sync();
+            try {
+              preview.textContent = "A abrir documento…";
+              const path = checked(await client.rpc("admin_access_driver_document", {
+                p_id: row.id, p_revision: verification.revision, p_kind: kind,
+              }));
+              if (!current()) return;
+              const session = checked(await client.auth.getSession()).session;
+              if (!session || !current()) return;
+              const encoded = path.split("/").map(encodeURIComponent).join("/");
+              const response = await fetch(
+                `${config.url}/storage/v1/object/authenticated/driver-verification-private/${encoded}`,
+                {headers: {apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`},
+                  cache: "no-store", redirect: "error"},
+              );
+              if (!response.ok) throw new Error("document unavailable");
+              const file = await response.blob();
+              if (!current()) return;
+              const image = node("img");
+              image.alt = label;
+              const thumbnail = await safeDriverDocumentBlob(file);
+              if (!current()) return;
+              const url = URL.createObjectURL(thumbnail);
+              image.onload = () => {
+                URL.revokeObjectURL(url);
+                if (!current()) return;
+                opened.add(kind);
+                sync();
+              };
+              image.onerror = () => {
+                URL.revokeObjectURL(url);
+                if (current()) preview.textContent = "Não foi possível mostrar a fotografia.";
+              };
+              image.src = url;
+              preview.replaceChildren(image);
+            } catch (_) {
+              if (current()) preview.textContent = "Não foi possível consultar este documento. Tente novamente.";
+            } finally {
+              if (current()) button.disabled = false;
+            }
+          });
         }
-        if (
-          status === "approved" &&
-          (!driver.training_completed ||
-            !driver.doc_bi_path ||
-            !driver.doc_licence_path ||
-            !driver.doc_vehicle_path)
-        ) {
-          notify(
-            "O cadastro precisa dos documentos e das instruções concluídas.",
-          );
-          return;
-        }
-        if (
-          !confirm(
-            status === "approved"
-              ? "Confirmar aprovação após verificar os documentos?"
-              : "Confirmar rejeição do cadastro?",
-          )
-        )
-          return;
-        const result = await client.rpc("admin_review_driver", {
-          p_id: row.id,
-          p_approved: status === "approved",
-          p_reason: reason || null,
+        const declaration = node("label");
+        declaration.append(confirmReview, document.createTextNode(
+          " Verifiquei os documentos obrigatórios e confirmei a identidade e a idade mínima de 18 anos.",
+        ));
+        section.append(declaration);
+        approve = node("button", "Aprovar");
+        approve.type = "button";
+        approve.onclick = () => action(async () => {
+          if (!current() || approve.disabled || !confirm("Aprovar este cadastro verificado?")) return;
+          await finish(checked(await client.rpc("admin_approve_verified_driver", {
+            p_id: row.id, p_revision: verification.revision, p_confirmed: true,
+          })));
         });
-        if (checked(result) !== true) throw new Error("changed");
+        confirmReview.onchange = sync;
+        sync();
+        section.append(approve);
+      } else {
+        section.append(node("p", "Não é possível aprovar este cadastro sem os documentos e a data de nascimento confirmados pelo novo fluxo."));
+      }
+
+      const reasonField = field("reason", "Motivo da rejeição", "");
+      reasonField.required = false;
+      reasonField.maxLength = 1000;
+      const finish = async (updated) => {
+        if (updated !== true) throw new Error("changed");
+        if (!current()) return;
         $("dialog").close();
         await load();
         notify("Decisão guardada.");
       };
-      detailButton("Aprovar", () => decide("approved"));
-      detailButton("Rejeitar", () => decide("rejected"), "danger-action");
+      detailButton("Rejeitar", async () => {
+        const reason = reasonField.value.trim();
+        if (!current()) return;
+        if (!reason) {
+          notify("Indique o motivo da rejeição.");
+          return;
+        }
+        if (!confirm("Confirmar rejeição do cadastro?")) return;
+        await finish(checked(await client.rpc("admin_review_driver", {
+          p_id: row.id, p_approved: false, p_reason: reason,
+        })));
+      }, "danger-action");
     }
   } else if (view === "profiles") {
     const detail = checked(await client.rpc("admin_account_detail", {p_user_id: row.id}));

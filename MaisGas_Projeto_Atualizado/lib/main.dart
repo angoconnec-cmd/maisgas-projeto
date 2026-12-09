@@ -11,12 +11,14 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/driver_registration_screen.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/password_recovery_screen.dart';
+import 'features/auth/presentation/registration_terms.dart';
 import 'features/home/presentation/customer_main_screen.dart';
 import 'features/splash/presentation/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  final rejectedAuthLink = kIsWeb && hasRejectedAuthLink(Uri.base);
   try {
     await Supabase.initialize(
       url: SupabaseConfig.url,
@@ -26,12 +28,14 @@ Future<void> main() async {
     debugPrint('Não foi possível iniciar a autenticação.');
   }
 
-  runApp(const MaisGasApp());
+  runApp(MaisGasApp(rejectedAuthLink: rejectedAuthLink));
 }
 
 /// Aplicação principal do +Gás (Namibe, Angola).
 class MaisGasApp extends StatefulWidget {
-  const MaisGasApp({super.key});
+  const MaisGasApp({super.key, this.rejectedAuthLink = false});
+
+  final bool rejectedAuthLink;
 
   @override
   State<MaisGasApp> createState() => _MaisGasAppState();
@@ -57,7 +61,9 @@ class _MaisGasAppState extends State<MaisGasApp> {
     } catch (_) {
       // Normal UI still opens if the auth provider is unavailable.
     }
-    _openLogin = _googleWebCallback && _auth?.currentSession == null;
+    _openLogin =
+        (_googleWebCallback || widget.rejectedAuthLink) &&
+        _auth?.currentSession == null;
     _authSubscription = _auth?.onAuthStateChange.listen((change) {
       if (!mounted) return;
       final session = change.session;
@@ -178,11 +184,13 @@ class _MaisGasAppState extends State<MaisGasApp> {
             onFinished: _finishRecovery,
           )
         : _googleDriverHome != null
-        ? (_googleDriverHome!
-              ? const DriverRegistrationScreen()
-              : const CustomerMainScreen())
+        ? TermsAccessGate(
+            destination: _googleDriverHome!
+                ? const DriverRegistrationScreen()
+                : const CustomerMainScreen(),
+          )
         : _openLogin
-        ? const LoginScreen()
+        ? LoginScreen(rejectedAuthLink: widget.rejectedAuthLink)
         : requestInBrowser
         ? PasswordRecoveryRequestScreen(onBackToLogin: _goToLogin)
         : const SplashScreen();

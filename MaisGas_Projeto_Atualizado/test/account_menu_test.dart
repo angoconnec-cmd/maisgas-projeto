@@ -58,10 +58,10 @@ void main() {
 
     final terms = find.text('Termos de Utilização');
     await tester.ensureVisible(terms);
-    expect(find.text('Rascunho para revisão'), findsWidgets);
     await tester.tap(terms);
     await tester.pumpAndSettle();
 
+    expect(find.text('Rascunho para revisão'), findsWidgets);
     expect(find.text('Meu perfil'), findsNothing);
     expect(find.text('Termos de Utilização'), findsWidgets);
     expect(tester.takeException(), isNull);

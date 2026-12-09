@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/android_install/android_install_offer.dart';
+import '../../features/auth/presentation/registration_terms.dart';
 import '../../features/legal/presentation/legal_document_screen.dart';
 import '../../features/support/presentation/support_screen.dart';
 import 'logout_button.dart';
@@ -40,7 +41,7 @@ class AccountMenu extends StatelessWidget {
     _select(context, () {
       navigator.push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => LegalDocumentScreen(document: document),
+          builder: (_) => ReleaseLegalDocumentScreen(document: document),
         ),
       );
     });
@@ -139,13 +140,13 @@ class AccountMenu extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.description_outlined),
               title: const Text('Termos de Utilização'),
-              subtitle: const Text('Rascunho para revisão'),
+              subtitle: const Text('Consultar documento'),
               onTap: () => _openLegal(context, LegalDocument.terms),
             ),
             ListTile(
               leading: const Icon(Icons.privacy_tip_outlined),
               title: const Text('Política de Privacidade'),
-              subtitle: const Text('Rascunho para revisão'),
+              subtitle: const Text('Consultar documento'),
               onTap: () => _openLegal(context, LegalDocument.privacy),
             ),
             const Divider(),
