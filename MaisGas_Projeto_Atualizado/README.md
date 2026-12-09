@@ -35,11 +35,12 @@ Para assinar a compilação Android de distribuição, configure localmente `and
 
 ## Atualizações nas compilações Android de teste
 
-O botão **Atualizar** fica disponível quando a compilação recebe
-`--dart-define=MAIS_GAS_APP_UPDATE_BUCKET=<bucket privado>`. A conta deve ter
-permissão de leitura no bucket. O botão lê `android.json`, que contém
-`versionCode`, `versionName`, `apk` e `sha256`. Por exemplo, o nome do ficheiro
-pode ser `mais-gas-teste-v3.apk`.
+No Android oficial a partir da versão 1.5.0, o botão **Atualizar** lê o
+bucket privado `maisgas-android-releases`. Em dispositivos de teste a
+compilação pode usar outro bucket com
+`--dart-define=MAIS_GAS_APP_UPDATE_BUCKET=<bucket privado>`. O botão lê
+`android.json`, com `versionCode`, `versionName`, `apk` e `sha256`.
+Use, por exemplo, o nome `mais-gas-android-v8.apk`.
 
 Publique primeiro o APK com um nome novo e atualize o manifesto só depois de
 verificar a descarga. Use o mesmo identificador e a mesma chave de assinatura
@@ -56,3 +57,27 @@ Aplicar a migração `supabase/migrations/20261206000100_driver_application.sql`
 O registo guarda a intenção de ser entregador nos metadados da conta. Depois da confirmação do email, o login retoma o cadastro. A aprovação continua a ser verificada na tabela drivers. O cadastro recolhe nome, telefone, BI, matrícula, veículo e três imagens de documentos, seguido das instruções de utilização. Os tipos de veículo seguem os valores actualmente aceites pelo backend.
 
 Validar com uma conta nova de cliente e outra de entregador, confirmação de email, reabertura da aplicação, envio de documentos, submissão repetida, cadastro pendente e rejeitado, aprovação administrativa e saída de ambas as contas. Verificar também Sair na web.
+
+## Nova distribuição Android oficial
+
+A partir da versão 1.5.0, o APK oficial usa o identificador
+`ao.maisgas.mais_gas.app` e a chave nova do proprietário. Esta primeira
+versão instala-se ao lado da edição antiga (1.4.1 ou anterior), sem a
+substituir nem importar a sessão local. As contas e encomendas permanecem no
+Supabase. A entrada na nova aplicação requer iniciar sessão novamente.
+
+Use `android/key.properties` com a chave oficial e compile com
+`flutter build apk --release --target-platform android-arm,android-arm64`.
+Guarde a chave e a senha separadamente, fora do repositório. Confirme a
+assinatura do APK com `apksigner verify --print-certs` antes de distribuir.
+Actualizações futuras devem manter este identificador, o certificado e
+um código de versão maior.
+
+Não use o bucket/manifesto de actualização da edição 1.4.1 para esta
+primeira instalação. As duas aplicações têm identificadores e chaves
+diferentes e usam canais separados. Publique os próximos APKs oficiais
+com a mesma chave e um código de versão maior, exclusivamente no bucket
+`maisgas-android-releases`. Só publique o manifesto depois de verificar o
+SHA-256 e o certificado do ficheiro guardado no bucket. Não envie a chave
+ou a senha para o Supabase. A confirmação final da instalação é feita no
+telemóvel.

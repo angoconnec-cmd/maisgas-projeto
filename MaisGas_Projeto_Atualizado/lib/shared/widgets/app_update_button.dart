@@ -15,7 +15,10 @@ class AppUpdateButton extends StatefulWidget {
 }
 
 class _AppUpdateButtonState extends State<AppUpdateButton> {
-  static const _bucket = String.fromEnvironment('MAIS_GAS_APP_UPDATE_BUCKET');
+  static const _bucket = String.fromEnvironment(
+    'MAIS_GAS_APP_UPDATE_BUCKET',
+    defaultValue: 'maisgas-android-releases',
+  );
   static const _channel = MethodChannel('ao.maisgas/updates');
   bool _busy = false;
 
@@ -32,7 +35,9 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
       final version = manifest['versionCode'] as int;
       final path = manifest['apk'] as String;
       final sha256 = manifest['sha256'] as String;
-      if (!RegExp(r'^mais-gas-teste-v[0-9]+\.apk$').hasMatch(path) ||
+      if (!RegExp(
+            r'^mais-gas-(?:android|teste)-v[0-9]+\.apk$',
+          ).hasMatch(path) ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(sha256)) {
         throw const FormatException('Metadados da atualização inválidos.');
       }
@@ -72,14 +77,19 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
       }
     } on PlatformException catch (error) {
       message = error.message ?? message;
+    } on StorageException catch (error) {
+      if (error.statusCode == '404' || error.error == 'not_found') {
+        message = 'Ainda não há uma atualização publicada.';
+      }
     } catch (_) {
       // The action can be retried after a connection or manifest error.
     } finally {
       if (mounted) setState(() => _busy = false);
     }
     if (mounted)
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
