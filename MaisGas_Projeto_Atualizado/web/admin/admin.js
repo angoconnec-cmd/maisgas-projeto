@@ -23,6 +23,17 @@ const labels = {
   out_of_stock: "Sem stock",
   assigned: "Entregador atribuído",
 };
+const supportLabels = {
+  open: "Aberto", in_progress: "Em atendimento", resolved: "Resolvido",
+};
+const supportCategories = {
+  delay: "Atraso", no_show: "Entregador não apareceu", change_driver: "Trocar entregador",
+  complaint: "Reclamação", other: "Outro assunto",
+};
+const supportLimit = 100;
+function supportLabel(choices, value) {
+  return Object.hasOwn(choices, value) ? choices[value] : "—";
+}
 const sections = {
   drivers: {
     title: "Entregadores",
@@ -154,6 +165,8 @@ function hideApp() {
   $("app").hidden = true;
   $("login").hidden = false;
   $("tbody").replaceChildren();
+  $("support-rows").replaceChildren();
+  $("support-count").textContent = "";
   $("metrics").replaceChildren();
   $("attention").replaceChildren();
   $("recent").replaceChildren();
@@ -255,7 +268,7 @@ function selectTab(next, filters = {}, invoke = true) {
   $("page").textContent = "";
   $("previous").disabled = $("next").disabled = $("export").disabled = true;
   $("search").value = "";
-  $("title").textContent = sections[tab]?.title || "Visão geral";
+  $("title").textContent = tab === "support" ? "Apoio ao cliente" : sections[tab]?.title || "Visão geral";
   document.querySelectorAll("[data-tab]").forEach((button) => {
     const selected = button.dataset.tab === tab;
     button.classList.toggle("selected", selected);
@@ -263,7 +276,12 @@ function selectTab(next, filters = {}, invoke = true) {
     else button.removeAttribute("aria-current");
   });
   $("overview").hidden = tab !== "overview";
-  $("records").hidden = tab === "overview";
+  $("records").hidden = tab === "overview" || tab === "support";
+  $("support").hidden = tab !== "support";
+  $("support-rows").replaceChildren();
+  $("support-count").textContent = "";
+  $("support-filter").disabled = false;
+  if (tab === "support") $("support-filter").value = filters.status || "";
   fillSelect("filter", tab === "profiles" ? "Todos os perfis" : "Todos os estados", sections[tab]?.filters || []);
   fillSelect("filter-state", "Qualquer situação", ["active", "blocked", "pending"]);
   fillSelect("filter-zone", "Todas as zonas", []);
@@ -284,6 +302,7 @@ document.querySelectorAll("[data-tab]").forEach((button) => {
 });
 $("all-orders").onclick = () => { if (!saving) selectTab("orders"); };
 $("refresh").onclick = () => action(load);
+$("support-filter").onchange = () => action(load);
 $("search-form").onsubmit = (event) => {
   event.preventDefault();
   if (!saving) { page = 0; action(load); }
@@ -432,11 +451,157 @@ async function showRecords(version) {
   $("next").disabled = (page + 1) * pageSize >= total;
   $("export").disabled = !rows.length;
 }
+async function showSupport(version) {
+  $("support-count").textContent = "A carregar atendimentos…";
+  $("support-rows").replaceChildren();
+  const current = () => authorized && tab === "support" && version === generation;
+  $("support-filter").disabled = true;
+  try {
+    const tickets = checked(await client.rpc("admin_support_list", {
+      p_status: $("support-filter").value || null, p_limit: supportLimit,
+    }));
+    if (!current()) return;
+    if (!Array.isArray(tickets)) throw new Error("invalid_support_list");
+    $("support-rows").replaceChildren(...tickets.map((ticket) => {
+      const tr = node("tr");
+      const state = node("td");
+      const badge = node("span", supportLabel(supportLabels, ticket.status));
+      badge.className = ticket.status === "resolved" ? "badge badge-success" : "badge";
+      state.append(badge);
+      const controls = node("td");
+      controls.append(tableAction("Abrir atendimento", () => openSupportTicket(ticket.id)));
+      tr.append(node("td", ticket.requester_name || "Cliente"),
+        node("td", supportLabel(supportCategories, ticket.category)), state,
+        node("td", ticket.order_id || "—"), node("td", formatTime(ticket.updated_at)), controls);
+      return tr;
+    }));
+    if (!tickets.length) $("support-rows").append(blankRow("Nenhum atendimento neste estado.", 6));
+    $("support-count").textContent = tickets.length === supportLimit ?
+      `A mostrar os ${supportLimit} atendimentos mais recentes. Pode filtrar pelo estado.` :
+      `${fmt.format(tickets.length)} ${tickets.length === 1 ? "atendimento" : "atendimentos"}`;
+  } catch (error) {
+    if (current()) $("support-count").textContent = "Não foi possível carregar os atendimentos. Use Actualizar para tentar novamente.";
+    throw error;
+  } finally {
+    if (current()) $("support-filter").disabled = false;
+  }
+}
+async function openSupportTicket(ticketId) {
+  const version = authorizationVersion;
+  const ticket = checked(await client.rpc("admin_support_get", {p_ticket_id: ticketId}));
+  if (!authorized || version !== authorizationVersion || tab !== "support") return;
+  if (!ticket || ticket.id !== ticketId) throw new Error("invalid_support_ticket");
+  openDialog("Atendimento de apoio");
+  renderSupportTicket(ticket, version);
+}
+function renderSupportTicket(ticket, version) {
+  const section = node("section");
+  section.className = "support-ticket";
+  const active = () => authorized && version === authorizationVersion &&
+    $("dialog").open && section.isConnected;
+
+  async function refreshTicket(focusNext) {
+    try {
+      const next = checked(await client.rpc("admin_support_get", {p_ticket_id: ticket.id}));
+      if (!active()) return false;
+      if (!next || next.id !== ticket.id) throw new Error("invalid_support_ticket");
+      renderSupportTicket(next, version);
+      $(focusNext)?.focus();
+    } catch (error) {
+      if (active()) {
+        console.error("Falha ao actualizar atendimento", error.code || error.name);
+        notify("A alteração foi registada. Feche e volte a abrir para ver o estado actualizado.");
+      }
+      return false;
+    }
+    if (tab === "support") {
+      try { await load(); } catch (_) { /* O aviso de erro já está junto à fila. */ }
+    }
+    return authorized && version === authorizationVersion && $("dialog").open;
+  }
+
+  section.append(node("h3", supportLabel(supportCategories, ticket.category)),
+    node("p", `Cliente: ${ticket.requester_name || "Cliente"}`),
+    node("p", `Aberto: ${formatTime(ticket.created_at)} · Actualizado: ${formatTime(ticket.updated_at)}`));
+  if (ticket.order_id) {
+    const order = tableAction("Ver pedido associado", () =>
+      detail({id: ticket.order_id}, "orders", ticket));
+    order.className = "secondary";
+    section.append(node("p", `Pedido: ${ticket.order_id}`), order);
+  }
+
+  const buttons = node("div");
+  buttons.className = "support-actions";
+  const statusLabel = node("label", "Estado deste atendimento");
+  statusLabel.htmlFor = "support-ticket-status";
+  const status = node("select");
+  status.id = "support-ticket-status";
+  for (const [key, label] of Object.entries(supportLabels)) status.add(new Option(label, key));
+  status.value = ticket.status;
+  const update = tableAction("Guardar estado", async () => {
+    if (!active() || !Object.hasOwn(supportLabels, status.value) || status.value === ticket.status) return;
+    checked(await client.rpc("admin_support_set_status", {
+      p_ticket_id: ticket.id, p_status: status.value,
+    }));
+    if (!active()) return;
+    if (await refreshTicket("support-ticket-status")) notify("Estado do atendimento actualizado.");
+  });
+  update.disabled = true;
+  status.onchange = () => { update.disabled = status.value === ticket.status; };
+  buttons.append(status, update);
+  section.append(statusLabel, buttons, node("h3", "Conversa com o cliente"));
+
+  const history = node("ol");
+  history.className = "event-list messages-history";
+  history.setAttribute("role", "list");
+  history.setAttribute("aria-label", "Mensagens do atendimento");
+  for (const message of [...(ticket.messages || [])].sort((a, b) =>
+    Date.parse(a.created_at) - Date.parse(b.created_at))) {
+    const item = node("li");
+    const meta = node("time", formatTime(message.created_at));
+    if (message.created_at) meta.dateTime = message.created_at;
+    item.append(node("strong", message.from_team === true ? "Equipa de apoio" : ticket.requester_name || "Cliente"),
+      node("p", message.body), meta);
+    history.append(item);
+  }
+  if (!history.children.length) history.append(node("li", "Ainda não há mensagens neste atendimento."));
+  section.append(history);
+
+  if (ticket.status === "resolved") {
+    section.append(node("p", "Este atendimento está resolvido. Altere o estado para retomar a conversa."));
+  } else {
+    const replyLabel = node("label", "Resposta da equipa");
+    replyLabel.htmlFor = "support-reply";
+    const reply = node("textarea");
+    reply.id = "support-reply";
+    reply.rows = 4;
+    reply.maxLength = 2000;
+    reply.setAttribute("aria-required", "true");
+    const send = tableAction("Enviar resposta", async () => {
+      if (!active()) return;
+      const body = reply.value.trim();
+      if (!body || body.length > reply.maxLength) {
+        reply.setAttribute("aria-invalid", "true");
+        reply.focus();
+        notify("Escreva a resposta (até 2.000 caracteres).");
+        return;
+      }
+      checked(await client.rpc("admin_support_reply", {p_ticket_id: ticket.id, p_body: body}));
+      if (!active()) return;
+      reply.value = "";
+      if (await refreshTicket("support-reply")) notify("Resposta enviada.");
+    });
+    reply.addEventListener("input", () => reply.removeAttribute("aria-invalid"));
+    section.append(replyLabel, reply, send);
+  }
+  $("fields").replaceChildren(section);
+}
 async function load() {
   if (!authorized) return;
   const version = ++generation;
   $("message").hidden = true;
   if (tab === "overview") await showOverview(version);
+  else if (tab === "support") await showSupport(version);
   else await showRecords(version);
   if (version === generation && authorized) $("updated").textContent = `Actualizado: ${formatTime(Date.now())} (Angola)`;
 }
@@ -666,9 +831,81 @@ function appendOrderConversation(orderId) {
   };
 }
 $("dialog").addEventListener("close", () => {
-  if (!$("dialog").open) $("fields").querySelector(".order-chat-review")?.remove();
+  if (!$("dialog").open) $("fields").replaceChildren();
 });
-async function detail(row, view = tab) {
+function appendSupportRequeue(order, ticket) {
+  if (order.status !== "accepted" || !order.driver_id || ticket.order_id !== order.id ||
+      !["open", "in_progress"].includes(ticket.status) ||
+      !["change_driver", "no_show"].includes(ticket.category)) return;
+  const orderId = order.id;
+  const expectedDriverId = order.driver_id;
+  const version = authorizationVersion;
+  const section = node("section");
+  section.className = "support-requeue";
+  section.setAttribute("aria-labelledby", "support-requeue-title");
+  const title = node("h3", "Relançar pedido");
+  title.id = "support-requeue-title";
+  const summary = node("p", "Só relance se o cliente pediu ajuda e a botija ainda não foi recolhida. O pedido volta à procura; outro entregador elegível ainda terá de aceitar. Esta acção não atribui um novo entregador.");
+  summary.id = "support-requeue-summary";
+  const reasonLabel = node("label", "Motivo para relançar");
+  reasonLabel.htmlFor = "support-requeue-reason";
+  const reason = node("textarea");
+  reason.id = "support-requeue-reason";
+  reason.rows = 3;
+  reason.maxLength = 500;
+  reason.setAttribute("aria-required", "true");
+  reason.setAttribute("aria-describedby", summary.id);
+  const checkLabel = node("label");
+  const confirm = node("input");
+  confirm.type = "checkbox";
+  confirm.setAttribute("aria-required", "true");
+  checkLabel.append(confirm, node("span", "Confirmei que a botija ainda não foi recolhida."));
+  const active = () => authorized && version === authorizationVersion &&
+    $("dialog").open && section.isConnected;
+  const relaunch = tableAction("Devolver pedido à procura", async () => {
+    if (!active()) return;
+    const note = reason.value.trim();
+    if (!note || note.length > reason.maxLength || !confirm.checked) return;
+    const result = await client.rpc("admin_support_requeue_order", {
+      p_order_id: orderId,
+      p_expected_driver_id: expectedDriverId,
+      p_reason: note,
+      p_confirm_no_pickup: true,
+    });
+    if (!active()) return;
+    if (result.error) {
+      console.error("Falha ao relançar pedido", result.error.code);
+      notify("Não foi possível confirmar o relançamento. Volte a abrir os detalhes e verifique o estado e o entregador antes de tentar novamente.");
+      return;
+    }
+    if (result.data?.order_id !== orderId || result.data.status !== "searching" ||
+        result.data.previous_driver_id !== expectedDriverId) {
+      notify("Resposta inesperada ao relançar o pedido. Actualize os dados antes de tentar novamente.");
+      return;
+    }
+    section.remove();
+    try {
+      const updated = await detail({id: orderId}, "orders", ticket);
+      if (updated && authorized && version === authorizationVersion && $("dialog").open) {
+        notify(updated.status === "searching" && !updated.driver_id
+          ? "O pedido voltou à procura. Um novo entregador ainda terá de o aceitar."
+          : "Pedido relançado. Confira o estado actualizado; não houve atribuição manual.");
+      }
+    } catch (error) {
+      if (!authorized || version !== authorizationVersion || !$("dialog").open) return;
+      console.error("Falha ao actualizar pedido relançado", error.code || error.name);
+      notify("O pedido voltou à procura. Feche e volte a abrir os detalhes para actualizar.");
+    }
+  });
+  relaunch.className = "danger-action";
+  const validate = () => { relaunch.disabled = !confirm.checked || !reason.value.trim(); };
+  reason.addEventListener("input", validate);
+  confirm.addEventListener("change", validate);
+  validate();
+  section.append(title, summary, reasonLabel, reason, checkLabel, relaunch);
+  $("fields").append(section);
+}
+async function detail(row, view = tab, supportTicket = null) {
   if (!authorized) return;
   if (view === "products" || view === "zones") {
     editRecord(row);
@@ -843,6 +1080,7 @@ async function detail(row, view = tab) {
       else if (authorized) notify("Mensagem enviada. Feche e volte a abrir para actualizar o histórico.");
     });
   } else {
+    const version = authorizationVersion;
     const [order, timeline] = await Promise.all([
       client
         .from("orders")
@@ -853,7 +1091,7 @@ async function detail(row, view = tab) {
         .single().then(checked),
       client.rpc("admin_order_timeline", {p_order_id: row.id}).then(checked),
     ]);
-    if (!authorized) return;
+    if (!authorized || version !== authorizationVersion) return;
     openDialog("Detalhes do pedido");
     const names = {
       id: "Pedido",
@@ -875,12 +1113,16 @@ async function detail(row, view = tab) {
     const title = node("h3", "Linha do tempo");
     const list = node("ol");
     list.className = "event-list timeline";
-    const eventLabels = {created: "Pedido criado", assigned: "Entregador atribuído", buying: "Em recolha", on_the_way: "Saiu para entrega", delivered: "Entregue", cancelled: "Cancelado", out_of_stock: "Sem stock"};
+    const eventLabels = {created: "Pedido criado", assigned: "Entregador atribuído", requeued: "Devolvido à procura", buying: "Em recolha", on_the_way: "Saiu para entrega", delivered: "Entregue", cancelled: "Cancelado", out_of_stock: "Sem stock"};
     for (const event of [...(timeline || [])].sort((a,b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
       const li = node("li"); li.append(node("strong", eventLabels[event.event] || event.event), node("p", formatTime(event.created_at))); list.append(li);
     }
     if (!list.children.length) list.append(node("li", "Sem eventos com horário registado."));
     $("fields").append(title, list);
+    if (supportTicket) {
+      $("fields").append(tableAction("Voltar ao atendimento", () => openSupportTicket(supportTicket.id)));
+      appendSupportRequeue(order, supportTicket);
+    }
     appendOrderConversation(order.id);
     $("fields").append(node("h3", "Dados do pedido"));
     for (const [key, value] of Object.entries(order))
@@ -890,6 +1132,7 @@ async function detail(row, view = tab) {
           ? JSON.stringify(value)
           : display(value, key),
       );
+    return order;
   }
 }
 $("export").onclick = () => {

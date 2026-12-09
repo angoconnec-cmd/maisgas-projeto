@@ -1,34 +1,26 @@
 # Apoio e troca de entregador no +Gás
 
-## Já disponível
+## O que este lançamento acrescenta
 
-- Menu de conta com **Meu perfil**, **Mensagens da equipa** (recepção),
-  **Ajuda** e **Sair**. O cliente tem também **Minhas moradas**.
-- Chat e chamada com a outra parte a partir da aceitação do pedido.
-- **Ajuda** explica como usar os canais existentes. Não abre uma reclamação
-  nem envia mensagens à equipa. Não há troca manual de entregador activa.
-
-## Prioridade antes da abertura ao público
-
-1. Publicar **Termos de utilização** e **Política de privacidade** revistos.
-   Confirmar a entidade responsável e o contacto oficial; preencher as regras
-   reais de cancelamento, pagamento e reclamação, e explicar os dados do
-   perfil, localização e conversas. Guardar a versão e o momento da
-   aceitação, se esse fluxo for adoptado.
-2. Permitir abrir um pedido de apoio de **Ajuda** ou dos detalhes da
-   encomenda, incluindo **Atraso**, **Entregador não compareceu**, **Pedir outro
-   entregador** ou **Outro problema**. Ligar a reclamação à encomenda sem
-   obrigar a copiar o número; mostrar a referência, estado e resposta da
-   equipa dentro da aplicação. Não enviar SMS por defeito.
-3. Criar uma fila de apoio no painel: novo, em atendimento e resolvido,
-   com permissão por função, registo de mensagens e acções de resolução.
+- Em **Ajuda → Falar com a equipa +Gás**, o utilizador abre um pedido de apoio,
+  vê o estado e pode receber e responder a mensagens dentro da app.
+- Em **Pedidos → Acompanhar pedido → Pedir ajuda**, a encomenda é associada
+  automaticamente. O cliente pode **Pedir outro entregador**, o que encaminha
+  o caso à equipa, mas não muda por si só o estado da encomenda.
+- A equipa acompanha os pedidos de apoio no painel, responde e marca a
+  resolução. Não há SMS nem envio de mensagens em massa.
+- No menu, **Termos de Utilização** e **Política de Privacidade** são
+  rascunhos para revisão. Não recolhem aceitação nesta versão. Não se deve
+  abrir o serviço ao público sem validar a identificação do operador, os
+  contactos e as regras descritas nos documentos.
 
 ## Troca segura no painel
 
 O cliente pede uma troca; não atribui o pedido directamente. Um administrador
-confirma se o primeiro entregador ainda não recolheu a botija e regista o
-motivo antes de libertar a encomenda. Depois, envia-a de novo para a fila ou
-oferece-a a um entregador elegível, que tem de aceitar.
+confirma que o primeiro entregador ainda não recolheu a botija e regista o
+motivo antes de devolver a encomenda à procura. A app apresenta-a nas
+ofertas normais, e outro entregador elegível tem de a aceitar. Esta versão
+não inclui a escolha manual de uma pessoa específica.
 
 - Executar a revogação e alteração de estado no servidor, com controlo de
   concorrência e revalidação do estado anterior. Não mudar só o
@@ -43,3 +35,16 @@ oferece-a a um entregador elegível, que tem de aceitar.
 - Validar permissões, cancelamento concorrente, tentativa de troca depois
   da recolha, duas aceitações em simultâneo e perda de acesso da conta antiga
   antes de activar em produção.
+
+
+## Validação e operação
+
+- Instalar primeiro as migrações de apoio e de reatribuição num ambiente de
+  teste e validar com utilizadores fictícios de cliente, entregador e admin.
+  Confirmar separação das conversas de apoio e das conversas de entrega.
+- Validar a troca apenas antes de se iniciar a compra/recolha e com
+  confirmação explícita de que não houve recolha. Uma resposta ao cliente
+  não deve prometer uma hora nem declarar uma troca antes de outro
+  entregador aceitar.
+- Depois de validar web e painel, assinar um APK com a mesma chave Android
+  oficial. A instalação é confirmada no telefone, pelo botão **Actualizar**.

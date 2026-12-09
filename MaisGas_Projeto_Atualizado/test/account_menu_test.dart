@@ -44,7 +44,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Como podemos ajudar?'), findsOneWidget);
     expect(find.text('Contactar o cliente'), findsOneWidget);
+    expect(find.text('Falar com a equipa +Gás'), findsOneWidget);
     expect(find.text('A entrega está atrasada?'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('legal entries are labelled drafts and open separately', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(isDriver: false));
+    await tester.tap(find.byTooltip('Abrir menu'));
+    await tester.pumpAndSettle();
+
+    final terms = find.text('Termos de Utilização');
+    await tester.ensureVisible(terms);
+    expect(find.text('Rascunho para revisão'), findsWidgets);
+    await tester.tap(terms);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Meu perfil'), findsNothing);
+    expect(find.text('Termos de Utilização'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

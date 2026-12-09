@@ -40,6 +40,7 @@
           <button data-tab="overview" class="selected" aria-current="page">Visão geral</button
           ><button data-tab="drivers">Entregadores</button
           ><button data-tab="orders">Pedidos</button
+          ><button data-tab="support">Apoio</button
           ><button data-tab="profiles">Contas</button
           ><button data-tab="products">Produtos</button
           ><button data-tab="zones">Zonas de entrega</button>
@@ -94,6 +95,26 @@
             <button id="previous" class="secondary">Anterior</button
             ><span id="page"></span
             ><button id="next" class="secondary">Seguinte</button>
+          </div>
+        </section>
+        <section id="support" aria-labelledby="title" hidden>
+          <p class="section-note">Pedidos de ajuda dos clientes. Abra um atendimento para responder, consultar o pedido ou actualizar o estado.</p>
+          <div class="toolbar">
+            <label for="support-filter">Estado do atendimento</label>
+            <select id="support-filter">
+              <option value="">Todos os estados</option>
+              <option value="open">Aberto</option>
+              <option value="in_progress">Em atendimento</option>
+              <option value="resolved">Resolvido</option>
+            </select>
+          </div>
+          <p id="support-count" role="status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table>
+              <caption class="visually-hidden">Fila de apoio</caption>
+              <thead><tr><th scope="col">Cliente</th><th scope="col">Motivo</th><th scope="col">Estado</th><th scope="col">Pedido</th><th scope="col">Última actualização</th><th scope="col">Acções</th></tr></thead>
+              <tbody id="support-rows"></tbody>
+            </table>
           </div>
         </section>
         <footer id="updated"></footer>

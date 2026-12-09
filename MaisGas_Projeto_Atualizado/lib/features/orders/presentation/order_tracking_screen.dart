@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/supabase_data_service.dart';
 import '../../../shared/widgets/live_delivery_map.dart';
+import '../../support/presentation/support_screen.dart';
 import 'order_conversation_screen.dart';
 import 'order_tracking_view.dart';
 
@@ -134,6 +135,26 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   ),
                 ),
           deliveryCode: onTheWay ? _deliveryCodePanel() : null,
+          support: TrackingDetailPanel(
+            title: 'Apoio neste pedido',
+            icon: Icons.support_agent_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _openSupport(),
+                  icon: const Icon(Icons.help_outline),
+                  label: const Text('Pedir ajuda'),
+                ),
+                if (order['driver_id'] != null &&
+                    {'accepted', 'buying', 'on_the_way'}.contains(status))
+                  TextButton(
+                    onPressed: () => _openSupport(category: 'change_driver'),
+                    child: const Text('Pedir outro entregador'),
+                  ),
+              ],
+            ),
+          ),
           rating: status == 'delivered'
               ? FilledButton.icon(
                   onPressed: _ratingInProgress ? null : _rate,
@@ -154,6 +175,14 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       },
     ),
   );
+
+  Future<void> _openSupport({String? category}) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              SupportScreen(orderId: widget.orderId, initialCategory: category),
+        ),
+      );
 
   Widget _deliveryCodePanel() => FutureBuilder(
     future: _code ??= _service.fetchDeliveryCode(widget.orderId),

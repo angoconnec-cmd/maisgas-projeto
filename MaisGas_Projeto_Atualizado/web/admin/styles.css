@@ -360,3 +360,15 @@ main { min-width: 0; }
 .order-chat-history p { white-space: pre-wrap; margin: .35rem 0 0; }
 .order-chat-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
 .order-chat-meta time { color: var(--muted); font-size: .8rem; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.support-ticket { min-width: 0; }
+.support-ticket p { overflow-wrap: anywhere; }
+.support-ticket #support-reply { display: block; margin: .45rem 0 .65rem; }
+.support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+.support-ticket .event-list { border-block: 1px solid var(--line); padding-block: .5rem; }
+.support-ticket time { color: var(--muted); font-size: .8rem; }
+.support-requeue { margin: 1rem 0; padding: 1rem; border: 1px solid #d5a456; border-radius: 12px; background: #fff9ee; }
+.support-requeue h3 { margin: 0 0 .5rem; }
+.support-requeue textarea { display: block; margin: .45rem 0 .65rem; }
+.support-requeue label:has(input[type="checkbox"]) { gap: .6rem; align-items: flex-start; margin: .75rem 0; }

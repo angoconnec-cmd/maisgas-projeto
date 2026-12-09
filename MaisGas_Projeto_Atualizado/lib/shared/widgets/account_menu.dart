@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../features/legal/presentation/legal_document_screen.dart';
+import '../../features/support/presentation/support_screen.dart';
 import 'logout_button.dart';
 
 class AccountMenuButton extends StatelessWidget {
@@ -30,6 +32,17 @@ class AccountMenu extends StatelessWidget {
   void _select(BuildContext context, VoidCallback action) {
     Scaffold.of(context).closeDrawer();
     action();
+  }
+
+  void _openLegal(BuildContext context, LegalDocument document) {
+    final navigator = Navigator.of(context);
+    _select(context, () {
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => LegalDocumentScreen(document: document),
+        ),
+      );
+    });
   }
 
   @override
@@ -99,6 +112,19 @@ class AccountMenu extends StatelessWidget {
               },
             ),
             const Divider(),
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('Termos de Utilização'),
+              subtitle: const Text('Rascunho para revisão'),
+              onTap: () => _openLegal(context, LegalDocument.terms),
+            ),
+            ListTile(
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: const Text('Política de Privacidade'),
+              subtitle: const Text('Rascunho para revisão'),
+              onTap: () => _openLegal(context, LegalDocument.privacy),
+            ),
+            const Divider(),
             const Align(
               alignment: AlignmentDirectional.centerStart,
               child: Padding(
@@ -148,16 +174,20 @@ class AccountHelpScreen extends StatelessWidget {
               leading: Icon(Icons.schedule_rounded),
               title: Text('A entrega está atrasada?'),
               subtitle: Text(
-                'Consulta o estado em Pedidos. Se já tiver entregador, combina com ele uma previsão de chegada. Ainda não é possível solicitar a troca na app.',
+                'Abre a encomenda e toca em Pedir ajuda. Se já tiver entregador, podes pedir à equipa que avalie uma troca.',
               ),
             ),
           ),
-        const Card(
+        Card(
           child: ListTile(
-            leading: Icon(Icons.mail_outline_rounded),
-            title: Text('Apoio da equipa +Gás'),
-            subtitle: Text(
-              'As mensagens enviadas pela equipa aparecem no menu. As respostas à equipa e os pedidos de apoio ainda não estão disponíveis nesta área.',
+            leading: const Icon(Icons.support_agent_outlined),
+            title: const Text('Falar com a equipa +Gás'),
+            subtitle: const Text(
+              'Abre um pedido de apoio ou acompanha a resposta da equipa.',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => const SupportScreen()),
             ),
           ),
         ),

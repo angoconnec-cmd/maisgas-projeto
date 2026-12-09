@@ -95,6 +95,7 @@ class OrderTrackingView extends StatelessWidget {
     this.driver,
     this.deliveryCode,
     this.rating,
+    this.support,
   });
 
   final String status;
@@ -104,6 +105,7 @@ class OrderTrackingView extends StatelessWidget {
   final Widget? driver;
   final Widget? deliveryCode;
   final Widget? rating;
+  final Widget? support;
 
   String get _totalLabel {
     final amount = total;
@@ -164,6 +166,7 @@ class OrderTrackingView extends StatelessWidget {
                               ?deliveryCode,
                               timeline,
                               ?driver,
+                              ?support,
                               ?rating,
                             ]),
                           ),
@@ -175,6 +178,7 @@ class OrderTrackingView extends StatelessWidget {
                         timeline,
                         ?driver,
                         summary,
+                        ?support,
                         ?rating,
                       ]),
               ),
