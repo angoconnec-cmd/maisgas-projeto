@@ -1362,6 +1362,73 @@ function appendSuspensionControls(row) {
   }, "secondary");
 }
 
+function appendPermanentRemoval(row) {
+  if (row.state !== "blocked" || row.role === "admin" || row.id === currentUser?.id) return;
+  const panel = node("details");
+  panel.className = "account-suspension-panel account-removal-panel";
+  const summary = node("summary", "Eliminar definitivamente");
+  const explanation = node("p", "Esta acção é irreversível. Elimina o acesso, perfil, moradas guardadas, mensagens individuais e atendimentos encerrados. O registo administrativo permanece. Pedidos e ficheiros não são apagados por aqui.");
+  const status = node("p");
+  status.setAttribute("role", "status");
+  status.textContent = "Verifique se a conta pode ser eliminada.";
+  const statuses = {
+    protected: "Não é possível eliminar uma conta de administrador.",
+    unavailable: "A conta já não está disponível. Actualize a lista.",
+    suspend_first: "Suspenda a conta antes de pedir a eliminação.",
+    orders: "Esta conta tem histórico de pedidos ou entregas. A eliminação foi impedida para proteger o histórico.",
+    open_support: "Há atendimentos em aberto. Conclua-os antes de eliminar a conta.",
+    files: "Existem ficheiros ou carregamentos ligados a esta conta. Reveja-os no Storage antes de tentar novamente.",
+  };
+  const prompt = `ELIMINAR ${row.id.slice(-8).toUpperCase()}`;
+  const form = node("div");
+  form.hidden = true;
+  const reasonLabel = node("label", "Motivo da eliminação definitiva");
+  const reason = node("textarea");
+  reason.rows = 2;
+  reason.maxLength = 500;
+  reasonLabel.append(reason);
+  const confirmationLabel = node("label", `Escreva ${prompt} para confirmar`);
+  const confirmation = node("input");
+  confirmation.autocomplete = "off";
+  confirmation.spellcheck = false;
+  confirmationLabel.append(confirmation);
+  const erase = reviewButton("Confirmar eliminação definitiva", "danger-action", () => action(async () => {
+    if (confirmation.value !== prompt || !reason.value.trim()) return;
+    erase.disabled = true;
+    try {
+      const result = checked(await client.rpc("admin_delete_account_permanently", {
+        p_user_id: row.id, p_confirmation: confirmation.value, p_reason: reason.value.trim(),
+      }));
+      if (result !== "deleted") { renderStatus(result); return; }
+      $("dialog").close();
+      await load();
+      notify("Conta eliminada definitivamente.");
+    } finally { validate(); }
+  }));
+  const validate = () => { erase.disabled = confirmation.value !== prompt || !reason.value.trim(); };
+  const renderStatus = (value) => {
+    form.hidden = value !== "ready";
+    status.textContent = value === "ready" ? "Conta elegível. Confirme a referência e indique o motivo." :
+      (statuses[value] || "Não foi possível confirmar se esta conta pode ser eliminada.");
+  };
+  for (const input of [reason, confirmation]) input.addEventListener("input", validate);
+  validate();
+  const check = reviewButton("Verificar elegibilidade", "secondary", () => action(async () => {
+    form.hidden = true;
+    confirmation.value = "";
+    validate();
+    status.textContent = "A verificar pedidos, apoio e ficheiros…";
+    try {
+      renderStatus(checked(await client.rpc("admin_account_deletion_status", {p_user_id: row.id})));
+    } catch (_) {
+      renderStatus(null);
+    }
+  }));
+  form.append(reasonLabel, confirmationLabel, erase);
+  panel.append(summary, explanation, check, status, form);
+  $("fields").append(panel);
+}
+
 async function detail(row, view = tab, supportTicket = null) {
   if (!authorized) return;
   if (view === "products" || view === "zones") {
@@ -1417,6 +1484,7 @@ async function detail(row, view = tab, supportTicket = null) {
     };
     renderMessages(detail.messages);
     $("fields").append(history);
+    appendPermanentRemoval(row);
     if (row.state === "blocked" || !["customer", "driver"].includes(row.role)) {
       $("fields").append(node("p", "Só é possível enviar mensagens a clientes e entregadores não bloqueados."));
       return;

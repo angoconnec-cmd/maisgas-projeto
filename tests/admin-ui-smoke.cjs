@@ -19,6 +19,8 @@ const fake = function() {
     created_at:now,
   })).reverse();
   window.calls = [];
+  window.removalEligibility = "orders";
+  let deleted = false;
   window.setOrderAddress = (value) => { row.address = value; };
   window.resetDriver = (fields={}) => Object.assign(driver, {approval_status:"pending", rejection_reason:null, training_completed:true, doc_vehicle_path:"three"}, fields);
   let user = null;
@@ -37,7 +39,12 @@ const fake = function() {
         case 'admin_panel_allowed':return Promise.resolve(result(user.email.startsWith('admin')));
         case 'admin_ops_overview':return Promise.resolve(result({pending_drivers:1,unassigned_orders:2,late_orders:3,today_orders:4,today_completed:5,in_progress:6,active_customers:7}));
         case 'admin_list_orders':return Promise.resolve(result({total:1,rows:[row]}));
-        case 'admin_list_accounts':return Promise.resolve(result({total:1,rows:[account]}));
+        case 'admin_list_accounts':return Promise.resolve(result(deleted ? {total:0,rows:[]} : {total:1,rows:[account]}));
+        case 'admin_account_deletion_status':return Promise.resolve(result(window.removalEligibility));
+        case 'admin_delete_account_permanently':
+          if (window.removalEligibility !== "ready") return Promise.resolve(result(window.removalEligibility));
+          deleted = true;
+          return Promise.resolve(result("deleted"));
         case 'admin_account_detail':return Promise.resolve(result({audit,messages}));
         case 'admin_order_timeline':return Promise.resolve(result(events));
         case 'admin_list_order_messages':
@@ -216,6 +223,12 @@ const fake = function() {
     await seen('Motivo publicado.');
     await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
     await seen('Motivo de suspensão publicado');
+    const removal = page.locator('.account-removal-panel');
+    await removal.locator('summary').click();
+    await removal.getByRole('button',{name:'Verificar elegibilidade'}).click();
+    await seen('Esta conta tem histórico de pedidos ou entregas. A eliminação foi impedida para proteger o histórico.');
+    assert.equal(await removal.getByRole('button',{name:'Confirmar eliminação definitiva'}).isVisible(),false);
+    assert.equal(await call('admin_delete_account_permanently'),undefined);
     await page.getByLabel('Motivo do desbloqueio').fill('Fim do teste');
     await page.getByRole('button',{name:'Desbloquear',exact:true}).click();
     await seen('Acesso actualizado.');
@@ -263,6 +276,31 @@ const fake = function() {
     await reviewDialog.getByRole('button',{name:'Confirmar rejeição',exact:true}).click();
     await seen('Candidatura rejeitada.');
     assert.deepEqual(await call('admin_review_driver'),{p_id:'c825cad7-1efd-4d65-9d11-5f32737ff3a1',p_approved:false,p_reason:'Documento do veículo em falta'});
+    await page.getByRole('button',{name:'Contas',exact:true}).click();
+    await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
+    assert.equal(await removal.count(),0);
+    await page.getByLabel('Motivo interno (visível só à equipa)').fill('Limpeza solicitada');
+    await page.getByLabel('Categoria da suspensão').selectOption('other');
+    await page.getByLabel('Motivo apresentado ao utilizador').fill('Encerramento da conta');
+    await page.getByRole('button',{name:'Bloquear',exact:true}).click();
+    await seen('Acesso actualizado.');
+    await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
+    await page.evaluate(()=>window.removalEligibility="ready");
+    await removal.locator('summary').click();
+    await removal.getByRole('button',{name:'Verificar elegibilidade'}).click();
+    await seen('Conta elegível. Confirme a referência e indique o motivo.');
+    const erase=removal.getByRole('button',{name:'Confirmar eliminação definitiva'});
+    assert.equal(await erase.isDisabled(),true);
+    await removal.getByLabel('Motivo da eliminação definitiva').fill('Teste sintético');
+    await removal.getByLabel('Escreva ELIMINAR 737FF3A1 para confirmar').fill('ELIMINAR errado');
+    assert.equal(await erase.isDisabled(),true);
+    await removal.getByLabel('Escreva ELIMINAR 737FF3A1 para confirmar').fill('ELIMINAR 737FF3A1');
+    await erase.click();
+    await seen('Conta eliminada definitivamente.');
+    await seen('0 registos');
+    assert.deepEqual(await call('admin_delete_account_permanently'),{
+      p_user_id:'c825cad7-1efd-4d65-9d11-5f32737ff3a1',p_confirmation:'ELIMINAR 737FF3A1',p_reason:'Teste sintético',
+    });
     await page.getByRole('button',{name:'Sair da conta',exact:true}).click();
     await seen('Sessão terminada.');
     assert.equal(await page.locator('#app').isVisible(),false);
