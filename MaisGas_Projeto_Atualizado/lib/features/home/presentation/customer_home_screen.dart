@@ -1,5 +1,5 @@
 import '../../messages/presentation/admin_inbox_screen.dart';
-import '../../../shared/widgets/logout_button.dart';
+import '../../../shared/widgets/account_menu.dart';
 import '../../../shared/widgets/live_delivery_map.dart';
 import '../../../shared/widgets/motion.dart';
 
@@ -36,6 +36,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         () => _profileReady = ContactProfileService.instance.isComplete(),
       );
     }
+  }
+
+  Future<void> _manageAddresses() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const AddressesScreen()),
+    );
+    if (mounted) setState(() => _delivery = null);
   }
 
   Future<DeliverySelection?> _chooseAddress() async {
@@ -77,18 +84,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    drawer: AccountMenu(
+      isDriver: false,
+      onProfile: _editProfile,
+      onAddresses: _manageAddresses,
+      onInbox: () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const AdminInboxScreen()),
+      ),
+    ),
     appBar: AppBar(
+      leading: const AccountMenuButton(),
       title: const Text('+Gás'),
-      actions: [
-        IconButton(
-          tooltip: 'Meu perfil',
-          icon: const Icon(Icons.account_circle_outlined),
-          onPressed: _editProfile,
-        ),
-        const AdminInboxButton(),
-        const AppUpdateButton(),
-        const LogoutButton(),
-      ],
+      actions: const [AdminInboxButton(), AppUpdateButton()],
     ),
     body: RefreshIndicator(
       onRefresh: () async {

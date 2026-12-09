@@ -1,5 +1,5 @@
 import '../../messages/presentation/admin_inbox_screen.dart';
-import '../../../shared/widgets/logout_button.dart';
+import '../../../shared/widgets/account_menu.dart';
 import '../../../core/services/driver_location_service.dart';
 import '../../../shared/widgets/motion.dart';
 
@@ -120,14 +120,17 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    drawer: AccountMenu(
+      isDriver: true,
+      onProfile: () => openProfileEditor(context),
+      onInbox: () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const AdminInboxScreen()),
+      ),
+    ),
     appBar: AppBar(
+      leading: const AccountMenuButton(),
       title: const Text('Entregas'),
-      actions: const [
-        ProfileAction(),
-        AdminInboxButton(),
-        AppUpdateButton(),
-        LogoutButton(),
-      ],
+      actions: const [AdminInboxButton(), AppUpdateButton()],
     ),
     body: FutureBuilder(
       future: _dashboard,
