@@ -54,7 +54,8 @@ abstract final class NamibeRegion {
           result |= (chunk & 31) << shift;
           shift += 5;
         } while (chunk >= 32);
-        return result.isOdd ? ~(result >> 1) : result >> 1;
+        // Dart web bitwise complements are unsigned; recover the sign arithmetically.
+        return result.isOdd ? -(result ~/ 2) - 1 : result ~/ 2;
       }
 
       final points = <Offset>[];
