@@ -164,12 +164,22 @@ class _LiveDeliveryMapState extends State<LiveDeliveryMap>
         permission == LocationPermission.deniedForever) {
       throw StateError('GPS não autorizado');
     }
-    yield* Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 8,
-      ),
-    ).map((p) => (point: LatLng(p.latitude, p.longitude), at: p.timestamp));
+    // Android's geolocator caches its position stream. Use one-shot fixes for
+    // the local preview so it can't replace the foreground sharing service.
+    while (mounted) {
+      final life = WidgetsBinding.instance.lifecycleState;
+      if (life == null || life == AppLifecycleState.resumed) {
+        final p = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+        if (!mounted) return;
+        yield (point: LatLng(p.latitude, p.longitude), at: p.timestamp);
+      }
+      await Future<void>.delayed(const Duration(seconds: 4));
+    }
   }
 
   Future<void> _startGps() async {
