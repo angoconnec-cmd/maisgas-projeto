@@ -12,6 +12,13 @@ function fakeBackend() {
     category:"no_show",status:"open",created_at:now,updated_at:now,messages:[message]};
   const complaint = {id:"ticket-2",order_id:null,requester_name:"Outra conta fictícia",
     category:"complaint",status:"resolved",created_at:now,updated_at:now,messages:[]};
+  const other = {id:"ticket-3",order_id:null,requester_name:"Entregador de teste",
+    category:"suspension_appeal",status:"open",created_at:now,updated_at:now,
+    messages:[{id:"a1",body:"Peço revisão da decisão",created_at:now,from_team:false}]};
+  let inboxStarted = false;
+  const receipts = new Map();
+  window.newAppeal = () => { inboxStarted = true; };
+  window.newSupportReply = () => { ticket.status="open"; ticket.messages.push({id:"m2",body:"Mais informação",created_at:now,from_team:false}); };
   window.calls = [];
   window.testOrder = order;
   window.tryStaleRequeue = true;
@@ -30,10 +37,22 @@ function fakeBackend() {
       window.calls.push([name,args]);
       switch(name) {
         case "admin_panel_allowed": return ok(user?.email.startsWith("admin"));
+        case "admin_notifications": {
+          const rows = [ticket,...(inboxStarted?[other]:[])].map(t=>{
+            const m=t.messages.filter(m=>m.from_team===false).at(-1);
+            return {ticket_id:t.id,category:t.category,status:t.status,created_at:m.created_at,requester_name:t.requester_name,
+              unread:receipts.get(t.id)!==m.id};
+          }).sort((a,b)=>Number(b.unread)-Number(a.unread));
+          const operations = args.p_include_operations ? {pending_drivers:1,unassigned_orders:2,late_orders:3} : undefined;
+          return ok({unread:rows.filter(r=>r.unread).length,rows,operations});
+        }
+        case "admin_mark_support_seen":
+          receipts.set(args.p_ticket_id,args.p_message_id);
+          return ok(true);
         case "admin_ops_overview": return ok({});
         case "admin_list_orders": return ok({rows:[],total:0});
-        case "admin_support_list": return ok([ticket,complaint].filter(t=>!args.p_status||args.p_status===t.status));
-        case "admin_support_get": return ok(args.p_ticket_id===ticket.id?ticket:complaint);
+        case "admin_support_list": return ok([ticket,complaint,...(inboxStarted?[other]:[])].filter(t=>!args.p_status||args.p_status===t.status));
+        case "admin_support_get": return ok([ticket,complaint,other].find(t=>t.id===args.p_ticket_id));
         case "admin_support_reply":
           assertMock(args.p_ticket_id===ticket.id && args.p_body==="Vamos investigar.");
           ticket.messages.push({id:"m1",body:args.p_body,created_at:now,from_team:true});
@@ -70,7 +89,7 @@ function fakeBackend() {
   const browser = await chromium.launch({headless:true,args:["--no-sandbox"],
     ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
   try {
-    const page = await browser.newPage({viewport:{width:375,height:820}});
+    const page = await browser.newPage({viewport:{width:Number(process.env.TEST_VIEWPORT_WIDTH || 375),height:820}});
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     await page.route("**/*", route => {
@@ -83,6 +102,7 @@ function fakeBackend() {
         body:fs.readFileSync(path.join(source,path.basename(u.pathname)))});
       return route.fulfill({contentType:"text/javascript",body:""});
     });
+    await page.clock.install();
     await page.goto("https://mock.invalid/admin/index.html");
     const click = async (name) => page.getByRole("button",{name,exact:true}).click();
     const seen = async (msg) => page.getByText(msg,{exact:true}).first().waitFor();
@@ -95,6 +115,7 @@ function fakeBackend() {
     await login("visitor@example.invalid");
     await seen("Esta conta não tem acesso à administração.");
     assert.equal((await calls("admin_support_list")).length,0);
+    assert.equal((await calls("admin_notifications")).length,0);
     await login("admin@example.invalid");
     await seen("Precisa de atenção");
     await click("Apoio");
@@ -150,7 +171,34 @@ function fakeBackend() {
     assert.equal(await page.getByRole("button",{name:"Enviar resposta",exact:true}).count(),0);
     await click("Fechar");
     await page.locator(".support-ticket").waitFor({state:"detached"});
+    await click("Pedidos");
+    await page.waitForFunction(()=>document.querySelector('#notifications-badge').hidden);
+    await page.evaluate(()=>window.newAppeal());
+    await page.clock.fastForward(15000);
+    await page.getByRole("button",{name:"Notificações: 1 atendimento com novidades"}).click();
+    const panel = page.getByRole("region",{name:"Notificações",exact:true});
+    await panel.getByRole("button",{name:/Contestação de suspensão.*Por ler/}).waitFor();
+    await panel.getByRole("button",{name:/Candidaturas por rever/}).waitFor();
+    assert.equal(await panel.evaluate(el=>el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0),true);
+    if (process.env.NOTIFICATION_SCREENSHOT) await page.screenshot({path:process.env.NOTIFICATION_SCREENSHOT});
+    await page.keyboard.press("Escape");
+    assert.equal(await panel.isVisible(),false);
+    await page.getByRole("button",{name:"Notificações: 1 atendimento com novidades"}).click();
+    await panel.getByRole("button",{name:/Contestação de suspensão.*Por ler/}).click();
+    await seen("Peço revisão da decisão");
+    assert.deepEqual((await calls("admin_mark_support_seen")).at(-1),{p_ticket_id:"ticket-3",p_message_id:"a1"});
+    await page.waitForFunction(()=>document.querySelector('#notifications-badge').hidden);
+    await click("Fechar");
+    await page.evaluate(()=>window.newSupportReply());
+    await page.clock.fastForward(15000);
+    await page.getByRole("button",{name:"Notificações: 1 atendimento com novidades"}).click();
+    await panel.getByRole("button",{name:/Mensagem de apoio.*Por ler/}).waitFor();
+    await panel.getByRole("button",{name:/Contestação de suspensão.*Vista/}).waitFor();
+    await click("Fechar notificações");
+    await click("Sair da conta");
+    assert.equal(await panel.isVisible(),false);
+    assert.equal(await page.locator('#notifications-list li').count(),0);
     assert.deepEqual(errors,[]);
-    console.log("PASS: admin support queue and status filter, synthetic thread, literal text, mandatory reply, status update, reviewed requeue, stale assignment refusal, buying-state restriction and modal cleanup.");
+    console.log("PASS: admin support queue and status filter, synthetic thread, literal text, mandatory reply, status update, reviewed requeue, stale assignment refusal, buying-state restriction, cross-page notifications, unread receipts, polling and logout cleanup.");
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)});

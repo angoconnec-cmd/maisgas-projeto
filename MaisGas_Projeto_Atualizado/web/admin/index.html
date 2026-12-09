@@ -52,9 +52,39 @@
           <div>
             <p class="eyebrow">Central operacional</p>
             <p id="identity"></p>
-            <h1 id="title">Visão geral</h1>
+            <h1 id="title" tabindex="-1">Visão geral</h1>
           </div>
-          <button id="refresh" class="secondary">Actualizar</button>
+          <div class="admin-header-actions">
+            <div class="admin-notifications" id="notifications-root">
+              <button id="notifications-toggle" class="secondary notifications-toggle" type="button"
+                aria-expanded="false" aria-controls="notifications-panel" aria-label="Notificações">
+                <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+                <span class="notification-label">Notificações</span>
+                <span id="notifications-badge" class="notifications-badge" aria-hidden="true" hidden></span>
+              </button>
+              <section id="notifications-panel" class="notifications-panel" aria-labelledby="notifications-title" hidden>
+                <div class="notifications-heading">
+                  <div><span class="eyebrow">CENTRAL OPERACIONAL</span><h2 id="notifications-title">Notificações</h2></div>
+                  <button id="notifications-close" type="button" class="secondary" aria-label="Fechar notificações">✕</button>
+                </div>
+                <div class="notifications-scroll">
+                  <div id="notifications-operations" class="notifications-operations" hidden>
+                    <h3>Operação agora</h3>
+                    <div id="notifications-queues"></div>
+                  </div>
+                  <h3>Mensagens de apoio e contestações</h3>
+                  <p id="notifications-summary" role="status" aria-live="polite">A verificar novidades…</p>
+                  <ol id="notifications-list" class="notifications-list"></ol>
+                </div>
+                <div class="notifications-footer">
+                  <button id="notifications-all-support" type="button" class="secondary">Ver todo o Apoio</button>
+                  <button id="notifications-retry" type="button" class="secondary">Actualizar notificações</button>
+                </div>
+              </section>
+              <p id="notifications-live" class="visually-hidden" role="status" aria-live="polite"></p>
+            </div>
+            <button id="refresh" class="secondary">Actualizar</button>
+          </div>
         </header>
         <div id="overview" class="overview">
           <section aria-labelledby="attention-title">

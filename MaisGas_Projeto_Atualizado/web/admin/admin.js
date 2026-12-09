@@ -128,6 +128,192 @@ let tab = "overview",
 const pageSize = 25;
 let saveAction = null;
 let authorizationVersion = 0;
+const notificationInterval = 15000;
+const defaultTitle = document.title;
+let notificationTimer = null;
+let notificationRequest = null;
+let lastUnread = null;
+let notificationError = null;
+let notificationRowsKey = null;
+let notificationOperationsKey = null;
+
+function closeNotifications(restoreFocus = false) {
+  $("notifications-panel").hidden = true;
+  $("notifications-toggle").setAttribute("aria-expanded", "false");
+  if (restoreFocus && authorized) $("notifications-toggle").focus();
+}
+function resetNotifications() {
+  clearInterval(notificationTimer);
+  notificationTimer = notificationRequest = lastUnread = notificationError = notificationRowsKey = notificationOperationsKey = null;
+  closeNotifications();
+  $("notifications-list").replaceChildren();
+  $("notifications-queues").replaceChildren();
+  $("notifications-operations").hidden = true;
+  $("notifications-badge").hidden = true;
+  $("notifications-badge").textContent = "";
+  $("notifications-live").textContent = "";
+  $("notifications-summary").textContent = "A verificar novidades…";
+  $("notifications-toggle").setAttribute("aria-label", "Notificações");
+  document.title = defaultTitle;
+}
+function formatUnread(count) {
+  return count === 1 ? "1 atendimento com novidades" : `${fmt.format(count)} atendimentos com novidades`;
+}
+function renderNotificationOperations(operations) {
+  const key = JSON.stringify(operations);
+  if (!operations || key === notificationOperationsKey) return;
+  notificationOperationsKey = key;
+  const rows = [
+    ["pending_drivers", "Candidaturas por rever", "drivers", {status: "pending"}],
+    ["unassigned_orders", "Pedidos sem entregador", "orders", {queue: "unassigned"}],
+    ["late_orders", "Entregas atrasadas", "orders", {queue: "late"}],
+  ];
+  $("notifications-queues").replaceChildren(...rows.map(([key,label,view,filters]) => {
+    const button = tableAction("", async () => {
+      closeNotifications();
+      await selectTab(view, filters, false);
+      $("title").focus();
+    });
+    button.classList.add("notification-queue");
+    button.append(node("span", label), node("strong", fmt.format(operations[key] ?? 0)));
+    return button;
+  }));
+  $("notifications-operations").hidden = false;
+}
+function renderNotifications(data) {
+  const count = Number(data?.unread);
+  if (!Number.isSafeInteger(count) || count < 0 || !Array.isArray(data?.rows)) throw new Error("invalid_notifications");
+  const badge = $("notifications-badge");
+  badge.hidden = count === 0;
+  badge.textContent = count > 99 ? "99+" : String(count);
+  $("notifications-toggle").setAttribute("aria-label", count ? `Notificações: ${formatUnread(count)}` : "Notificações");
+  document.title = count ? `(${count}) ${defaultTitle}` : defaultTitle;
+  const message = count ? formatUnread(count) + "." : "Tudo em dia. Não há atendimentos por ler.";
+  if ($("notifications-summary").textContent !== message) $("notifications-summary").textContent = message;
+  if (count && count > (lastUnread ?? 0) && $("notifications-panel").hidden) {
+    $("notifications-live").textContent = formatUnread(count) + ".";
+  } else if (!count) {
+    $("notifications-live").textContent = "";
+  }
+  lastUnread = count;
+  renderNotificationOperations(data.operations);
+
+  // Do not replace focused controls on routine checks with identical results.
+  const key = JSON.stringify(data.rows);
+  if (key === notificationRowsKey) return;
+  notificationRowsKey = key;
+  const list = $("notifications-list");
+  const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.ticketId : null;
+  list.replaceChildren(...data.rows.map((ticket) => {
+    const item = node("li");
+    const appeal = ticket.category === "suspension_appeal";
+    const title = appeal ? "Contestação de suspensão" : "Mensagem de apoio";
+    const button = tableAction("", async () => {
+      closeNotifications();
+      if (tab !== "support") {
+        try { await selectTab("support", {}, false); } catch (_) { /* Details can load even if list did not. */ }
+      }
+      await openSupportTicket(ticket.ticket_id);
+    });
+    button.classList.add("notification-item");
+    button.dataset.ticketId = ticket.ticket_id;
+    const head = node("span");
+    head.className = "notification-item-heading";
+    head.append(node("strong", title), node("span", ticket.unread ? "Por ler" : "Vista"));
+    if (ticket.unread) button.classList.add("notification-unread");
+    const subtitle = [ticket.requester_name || "Conta indisponível",
+      appeal ? null : supportLabel(supportCategories, ticket.category),
+      supportLabel(supportLabels, ticket.status)].filter(Boolean).join(" · ");
+    button.append(head, node("span", subtitle), orderTime(ticket.created_at));
+    item.append(button);
+    return item;
+  }));
+  if (!list.children.length) list.append(node("li", "Ainda não há mensagens de apoio."));
+  if (focusedId) {
+    const replacement = [...list.querySelectorAll("button")].find(button => button.dataset.ticketId === focusedId);
+    (replacement || $("notifications-close")).focus();
+  }
+}
+function refreshNotifications(includeOperations = !$("notifications-panel").hidden) {
+  if (!authorized) return Promise.resolve();
+  const version = authorizationVersion;
+  if (notificationRequest?.version === version) {
+    if (!includeOperations || notificationRequest.includeOperations) return notificationRequest.promise;
+    return notificationRequest.promise.then(() => {
+      if (version === authorizationVersion && !$("notifications-panel").hidden) return refreshNotifications(true);
+    });
+  }
+  const request = {version, includeOperations};
+  notificationRequest = request;
+  request.promise = (async () => {
+    try {
+      const result = checked(await client.rpc("admin_notifications", {p_include_operations: includeOperations}));
+      if (!authorized || version !== authorizationVersion) return;
+      renderNotifications(result);
+      notificationError = null;
+    } catch (error) {
+      if (!authorized || version !== authorizationVersion) return;
+      if (error.code === "42501") {
+        hideApp();
+        notify("Já não tem acesso de administrador. Entre novamente.");
+        return;
+      }
+      notificationError = error;
+      $("notifications-summary").textContent = "Não foi possível actualizar as notificações. Tente novamente.";
+    } finally {
+      if (notificationRequest === request) notificationRequest = null;
+    }
+  })();
+  return request.promise;
+}
+function startNotifications() {
+  void refreshNotifications(false);
+  notificationTimer = setInterval(() => {
+    if (document.visibilityState === "visible") void refreshNotifications();
+  }, notificationInterval);
+}
+async function markSupportSeen(ticket, version) {
+  const latest = [...(ticket.messages || [])].reverse().find(message => message.from_team === false && message.id);
+  if (!latest || !authorized || version !== authorizationVersion) return;
+  try {
+    checked(await client.rpc("admin_mark_support_seen", {p_ticket_id: ticket.id, p_message_id: latest.id}));
+    await notificationRequest?.promise;
+    if (authorized && version === authorizationVersion) await refreshNotifications();
+  } catch (_) {
+    // A transient failure cannot discard the ticket or count it as read.
+  }
+}
+$("notifications-toggle").onclick = () => {
+  if (!authorized) return;
+  if (!$("notifications-panel").hidden) { closeNotifications(true); return; }
+  $("notifications-panel").hidden = false;
+  $("notifications-toggle").setAttribute("aria-expanded", "true");
+  $("notifications-close").focus();
+  if (!notificationError && lastUnread === null) $("notifications-summary").textContent = "A verificar novidades…";
+  void refreshNotifications(true);
+};
+$("notifications-close").onclick = () => closeNotifications(true);
+$("notifications-retry").onclick = () => void refreshNotifications(true);
+$("notifications-all-support").onclick = () => {
+  if (!authorized || saving) return;
+  closeNotifications();
+  selectTab("support");
+  $("title").focus();
+};
+document.addEventListener("pointerdown", (event) => {
+  if (!$("notifications-panel").hidden && !$("notifications-root").contains(event.target)) closeNotifications();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("notifications-panel").hidden && !$("dialog").open) {
+    event.preventDefault();
+    closeNotifications(true);
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void refreshNotifications();
+});
+window.addEventListener("focus", () => void refreshNotifications());
+
 function notify(message) {
   const target = $("dialog").open ? $("dialog-message") : $("message");
   target.textContent = message;
@@ -165,6 +351,7 @@ async function action(callback) {
 function hideApp() {
   authorized = false;
   authorizationVersion++;
+  resetNotifications();
   generation++;
   rows = [];
   $("app").hidden = true;
@@ -204,6 +391,7 @@ async function authenticate() {
   $("login").hidden = true;
   $("app").hidden = false;
   $("identity").textContent = user.email;
+  startNotifications();
   await selectTab("overview", {}, false);
 }
 $("login-form").onsubmit = (event) => {
@@ -309,7 +497,7 @@ document.querySelectorAll("[data-tab]").forEach((button) => {
   button.onclick = () => { if (!saving) selectTab(button.dataset.tab); };
 });
 $("all-orders").onclick = () => { if (!saving) selectTab("orders"); };
-$("refresh").onclick = () => action(load);
+$("refresh").onclick = () => { void refreshNotifications(); action(load); };
 $("support-filter").onchange = () => action(load);
 $("search-form").onsubmit = (event) => {
   event.preventDefault();
@@ -562,6 +750,7 @@ async function openSupportTicket(ticketId) {
   if (!ticket || ticket.id !== ticketId) throw new Error("invalid_support_ticket");
   openDialog("Atendimento de apoio");
   renderSupportTicket(ticket, version);
+  void markSupportSeen(ticket, version);
 }
 function renderSupportTicket(ticket, version) {
   const section = node("section");
@@ -575,6 +764,7 @@ function renderSupportTicket(ticket, version) {
       if (!active()) return false;
       if (!next || next.id !== ticket.id) throw new Error("invalid_support_ticket");
       renderSupportTicket(next, version);
+      void markSupportSeen(next, version);
       $(focusNext)?.focus();
     } catch (error) {
       if (active()) {
