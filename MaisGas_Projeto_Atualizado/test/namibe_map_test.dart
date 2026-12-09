@@ -27,6 +27,26 @@ void main() {
     },
   );
 
+  testWidgets('province overview loads roads and town labels without tiles', (
+    tester,
+  ) async {
+    final controller = MapController();
+    await tester.pumpWidget(
+      MaterialApp(home: NamibeMap(controller: controller, zoom: 7)),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 35)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TileLayer), findsNothing);
+    expect(find.text('Moçâmedes'), findsOneWidget);
+    expect(find.text('Tômbwa'), findsOneWidget);
+    final roads = tester.widget<PolylineLayer>(
+      find.byWidgetPredicate((widget) => widget is PolylineLayer),
+    );
+    expect(roads.polylines.length, greaterThan(10));
+  });
+
   testWidgets('renders only the province at minimum zoom and clips overlays', (
     tester,
   ) async {

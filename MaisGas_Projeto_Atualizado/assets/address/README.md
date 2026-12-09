@@ -17,3 +17,9 @@ O contorno aproximado é uma simplificação da geometria pública de Namibe
 O recorte é cartográfico, não define os bairros onde o serviço está activo.
 Para regenerar: `python scripts/build-namibe-boundary.py geoBoundaries-AGO-ADM1.geojson`
 (com Shapely 2), depois formatar o ficheiro Dart gerado.
+
+`namibe-overview.json` inclui vias principais e localidades de Namibe
+a partir do extracto da Geofabrik indicado acima (© OpenStreetMap, ODbL 1.0).
+Serve a vista provincial, sem pedidos de mosaicos de mapa a essa escala.
+É gerado com `python scripts/build-namibe-overview.py angola.osm.pbf geoBoundaries-AGO-ADM1.geojson`
+(com osmium e Shapely 2).

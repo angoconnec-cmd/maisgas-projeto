@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../core/geo/namibe_region.dart';
 import '../../core/services/offline_street_lookup.dart';
+import 'namibe_overview_layer.dart';
 
 /// Reuses the current map tiles and keeps markers, GPS rings and UI in their
 /// original colours. Local street strokes also render if tiles cannot load.
@@ -43,22 +44,25 @@ class DarkMapBasemap extends StatelessWidget {
   final bool showTiles;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      if (showTiles)
-        ColorFiltered(
-          colorFilter: tileFilter,
-          child: TileLayer(
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'ao.maisgas.mais_gas',
-            maxNativeZoom: 19,
-            tileBounds: NamibeRegion.bounds,
+  Widget build(BuildContext context) {
+    if (MapCamera.of(context).zoom < 10) return const NamibeOverviewLayer();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (showTiles)
+          ColorFiltered(
+            colorFilter: tileFilter,
+            child: TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'ao.maisgas.mais_gas',
+              maxNativeZoom: 19,
+              tileBounds: NamibeRegion.bounds,
+            ),
           ),
-        ),
-      const IgnorePointer(child: _LocalStreetLayer()),
-    ],
-  );
+        const IgnorePointer(child: _LocalStreetLayer()),
+      ],
+    );
+  }
 }
 
 class _LocalStreetLayer extends StatelessWidget {
