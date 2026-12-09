@@ -7,10 +7,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/supabase_data_service.dart';
 import '../../../shared/widgets/app_update_button.dart';
+import '../../orders/presentation/order_conversation_screen.dart';
 import '../../orders/presentation/order_tracking_screen.dart';
+import '../../profile/presentation/account_profile_screen.dart';
 
 class VendorMainScreen extends StatefulWidget {
   const VendorMainScreen({super.key});
@@ -84,6 +87,15 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     setState(() => _busy = true);
     try {
       if (!await action() && mounted) _message(failure);
+    } on PostgrestException catch (error) {
+      if (mounted && error.message == 'profile_incomplete') {
+        _message(
+          'Complete o telefone e a fotografia do perfil para receber novos pedidos.',
+        );
+        await openProfileEditor(context);
+      } else if (mounted) {
+        _message(failure);
+      }
     } catch (_) {
       if (mounted) _message(failure);
     } finally {
@@ -110,7 +122,12 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Entregas'),
-      actions: const [AdminInboxButton(), AppUpdateButton(), LogoutButton()],
+      actions: const [
+        ProfileAction(),
+        AdminInboxButton(),
+        AppUpdateButton(),
+        LogoutButton(),
+      ],
     ),
     body: FutureBuilder(
       future: _dashboard,
@@ -280,6 +297,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
       key: ValueKey("$id-$status"),
       title: orderStatusLabel(status),
       details: details,
+      contact: OrderContactCard(orderId: id, status: status, driverView: true),
       action: switch (next) {
         'buying' => 'Preparar',
         'on_the_way' => 'A caminho',
@@ -303,8 +321,10 @@ class _DriverOrderCard extends StatelessWidget {
     required this.details,
     required this.action,
     required this.onPressed,
+    this.contact,
   });
 
+  final Widget? contact;
   final String title;
   final String details;
   final String action;
@@ -320,6 +340,7 @@ class _DriverOrderCard extends StatelessWidget {
           children: [
             Text(title, style: Theme.of(context).textTheme.titleMedium),
             Text(details),
+            if (contact != null) ...[const SizedBox(height: 12), contact!],
             const SizedBox(height: 12),
             FilledButton(onPressed: onPressed, child: Text(action)),
           ],

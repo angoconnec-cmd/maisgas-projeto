@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/supabase_data_service.dart';
 import '../../../shared/widgets/live_delivery_map.dart';
+import 'order_conversation_screen.dart';
 import 'order_tracking_view.dart';
 
 export 'order_tracking_view.dart' show orderStatusLabel;
@@ -122,10 +123,15 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           map: onTheWay ? LiveDeliveryMap(orderId: widget.orderId) : null,
           driver: order['driver_id'] == null
               ? null
-              : _DeliveryDetails(
-                  key: ValueKey((widget.orderId, order['driver_id'])),
-                  service: _service,
-                  orderId: widget.orderId,
+              : TrackingDetailPanel(
+                  title: 'O seu entregador',
+                  icon: Icons.delivery_dining,
+                  child: OrderContactCard(
+                    key: ValueKey((widget.orderId, order['driver_id'])),
+                    orderId: widget.orderId,
+                    status: status,
+                    driverView: false,
+                  ),
                 ),
           deliveryCode: onTheWay ? _deliveryCodePanel() : null,
           rating: status == 'delivered'
@@ -209,53 +215,5 @@ class _TrackingNotice extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-class _DeliveryDetails extends StatefulWidget {
-  const _DeliveryDetails({
-    super.key,
-    required this.service,
-    required this.orderId,
-  });
-  final SupabaseDataService service;
-  final String orderId;
-
-  @override
-  State<_DeliveryDetails> createState() => _DeliveryDetailsState();
-}
-
-class _DeliveryDetailsState extends State<_DeliveryDetails> {
-  late final _details = widget.service.fetchCounterparty(widget.orderId);
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _details,
-    builder: (context, snapshot) {
-      final driver = snapshot.data;
-      if (driver == null) return const SizedBox.shrink();
-      final meta = [
-        driver['plate'],
-        driver['phone'],
-      ].whereType<String>().where((value) => value.isNotEmpty).join(' · ');
-      return TrackingDetailPanel(
-        title: 'O seu entregador',
-        icon: Icons.delivery_dining,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              (driver['name'] as String?)?.trim().isNotEmpty == true
-                  ? driver['name'] as String
-                  : 'Entregador atribuído',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(color: const Color(0xFF251A15)),
-            ),
-            if (meta.isNotEmpty) Text(meta),
-          ],
-        ),
-      );
-    },
   );
 }

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/contact_profile_service.dart';
 import '../../../shared/widgets/logout_button.dart';
 import '../../home/presentation/vendor_main_screen.dart';
+import '../../profile/presentation/account_profile_screen.dart';
 
 class DriverRegistrationScreen extends StatefulWidget {
   const DriverRegistrationScreen({super.key});
@@ -14,8 +16,9 @@ class DriverRegistrationScreen extends StatefulWidget {
 
 class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
+  String _name = '';
+  String _phone = '';
+  bool _profileReady = false;
   final _identity = TextEditingController();
   final _plate = TextEditingController();
   final _documents = <String, String>{};
@@ -37,21 +40,19 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   Future<void> _load() async {
     try {
       final id = _client.auth.currentUser!.id;
-      final profile = await _client
-          .from('profiles')
-          .select('name,phone')
-          .eq('id', id)
-          .single();
+      final profile = await ContactProfileService.instance.load();
+      final profileReady = await ContactProfileService.instance.isComplete();
       final driver = await _client
           .from('drivers')
           .select('approval_status,rejection_reason')
           .eq('id', id)
           .maybeSingle();
       if (!mounted) return;
-      _name.text = profile['name'] as String? ?? '';
-      _phone.text = profile['phone'] as String? ?? '';
+      _name = profile.name;
+      _phone = profile.phone;
       setState(() {
         _driver = driver;
+        _profileReady = profileReady;
         _loading = false;
         _error = null;
       });
@@ -91,17 +92,31 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
             ),
           );
       if (mounted) setState(() => _documents[kind] = path);
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         setState(
-          () => _error = 'Não foi possível enviar a imagem. Escolha uma imagem até 10 MB e tente novamente.',
+          () => _error = isIncompleteContactProfile(error)
+              ? 'Complete a fotografia e o telefone do perfil e tente novamente.'
+              : 'Não foi possível enviar a imagem. Escolha uma imagem até 10 MB e tente novamente.',
         );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  Future<void> _editProfile() async {
+    final saved = await openProfileEditor(context);
+    if (saved && mounted) await _load();
+  }
+
   Future<void> _next() async {
+    if (!_profileReady) {
+      setState(
+        () => _error =
+            'Complete o nome, o telefone e a fotografia de perfil para continuar.',
+      );
+      return;
+    }
     if (_step == 0 && !_form.currentState!.validate()) return;
     if (_step == 1 && _documents.length != 3) {
       setState(() => _error = 'Envie os três documentos para continuar.');
@@ -123,8 +138,8 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
       await _client.rpc(
         'submit_driver_application',
         params: {
-          'p_name': _name.text.trim(),
-          'p_phone': _phone.text.trim(),
+          'p_name': _name.trim(),
+          'p_phone': _phone.trim(),
           'p_plate': _plate.text.trim(),
           'p_vehicle': _vehicle,
           'p_identity': _identity.text.trim(),
@@ -135,10 +150,12 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
         },
       );
       await _load();
-    } catch (_) {
+    } catch (error) {
       if (mounted)
         setState(
-          () => _error = 'Não foi possível enviar o cadastro. Os documentos enviados continuam seleccionados. Tente novamente.',
+          () => _error = isIncompleteContactProfile(error)
+              ? 'Complete a fotografia e o telefone do perfil e tente novamente.'
+              : 'Não foi possível enviar o cadastro. Os documentos enviados continuam seleccionados. Tente novamente.',
         );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -164,7 +181,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
 
   @override
   void dispose() {
-    for (final controller in [_name, _phone, _identity, _plate]) {
+    for (final controller in [_identity, _plate]) {
       controller.dispose();
     }
     super.dispose();
@@ -174,7 +191,14 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Cadastro de entregador'),
-      actions: const [LogoutButton()],
+      actions: [
+        IconButton(
+          tooltip: 'Meu perfil',
+          icon: const Icon(Icons.account_circle_outlined),
+          onPressed: _busy || _loading ? null : _editProfile,
+        ),
+        const LogoutButton(),
+      ],
     ),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
@@ -209,12 +233,21 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                     key: _form,
                     child: Column(
                       children: [
-                        _field(_name, 'Nome completo', 3),
-                        _field(
-                          _phone,
-                          'Telefone angolano (9 dígitos)',
-                          9,
-                          keyboard: TextInputType.phone,
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.account_circle_outlined),
+                          title: Text(
+                            _profileReady
+                                ? 'Perfil completo'
+                                : 'Completar perfil',
+                          ),
+                          subtitle: Text(
+                            _profileReady
+                                ? '$_name · $_phone'
+                                : 'Nome, telefone e fotografia são obrigatórios.',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _busy ? null : _editProfile,
                         ),
                         _field(_identity, 'Número do BI', 6),
                         _field(_plate, 'Matrícula', 5),

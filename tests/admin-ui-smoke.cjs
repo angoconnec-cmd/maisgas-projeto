@@ -11,6 +11,13 @@ const fake = function() {
   const driver = {id,approval_status:'pending',plate:'TESTE',training_completed:true,doc_bi_path:'one',doc_licence_path:'two',doc_vehicle_path:'three'};
   const events = [{event:'created',created_at:now},{event:'on_the_way',created_at:'2026-12-08T12:15:00Z'}];
   const audit = [], messages = [];
+  const orderChat = Array.from({length:51}, (_,index)=>({
+    id:index + 1,order_id:id,sender_id:index%2?'driver':'customer',
+    sender_role:index%2?'driver':'customer',
+    sender_name:index%2?'Entregador Teste':'Cliente Teste',
+    body:index===50?'<img src=x onerror=invalid()>\nSegunda linha':`Mensagem ${index + 1}`,
+    created_at:now,
+  })).reverse();
   window.calls = [];
   let user = null;
   const result = (data) => ({data});
@@ -31,6 +38,13 @@ const fake = function() {
         case 'admin_list_accounts':return Promise.resolve(result({total:1,rows:[account]}));
         case 'admin_account_detail':return Promise.resolve(result({audit,messages}));
         case 'admin_order_timeline':return Promise.resolve(result(events));
+        case 'admin_list_order_messages':
+          if (p.p_reason==='Sem permissão') return Promise.resolve({error:{code:'42501'}});
+          if (p.p_reason==='Sem mensagens') return Promise.resolve(result([]));
+          if (p.p_reason==='Resposta demorada') return new Promise(resolve=>{
+            window.finishOrderChat=()=>resolve(result([{...orderChat[0],body:'Mensagem de uma consulta fechada'}]));
+          });
+          return Promise.resolve(result(orderChat.filter(m=>p.p_before_id==null||m.id<p.p_before_id).slice(0,p.p_limit)));
         case 'admin_manage_user':
           account.state = p.p_action === 'block'?'blocked':'active';
           audit.push({action:p.p_action==='block'?'block_user':'unblock_user',reason:p.p_reason,admin_id:'administrator',created_at:now});
@@ -86,8 +100,56 @@ const fake = function() {
     await page.locator('#filter-zone').selectOption('z1');await page.waitForFunction(()=>window.calls.some(x=>x[0]==='admin_list_orders'&&x[1]?.p_zone==='z1'));
     await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
     await seen('Linha do tempo');await seen('Saiu para entrega');
+    await seen('Histórico da conversa do pedido');
+    const conversation = page.getByRole('region',{name:'Histórico da conversa do pedido'});
+    const reason = conversation.getByLabel('Motivo da consulta');
+    const review = conversation.getByRole('button',{name:'Consultar conversa',exact:true});
+    const reset = conversation.getByRole('button',{name:'Encerrar consulta',exact:true});
+    const older = conversation.getByRole('button',{name:'Carregar mensagens anteriores',exact:true});
+    const transcript = conversation.getByRole('list',{name:'Mensagens da conversa'});
+    assert.equal(await call('admin_list_order_messages'),undefined);
+    await reason.fill('   ');
+    await review.click();
+    await seen('Indique um motivo para consultar a conversa (até 500 caracteres).');
+    assert.equal(await call('admin_list_order_messages'),undefined);
+    await reason.fill('Sem permissão');
+    await review.click();
+    await seen('Não foi possível consultar a conversa. Verifique a ligação e as permissões.');
+    assert.equal(await transcript.isVisible(),false);
+    await reason.fill('Sem mensagens');
+    await review.click();
+    await seen('Este pedido não tem mensagens.');
+    assert.equal(await older.isVisible(),false);
+    await reset.click();
+    await reason.fill('  Investigar falha na entrega  ');
+    await review.click();
+    await seen('50 mensagem(ns) nesta consulta.');
+    assert.deepEqual(await call('admin_list_order_messages'),{
+      p_order_id:'c825cad7-1efd-4d65-9d11-5f32737ff3a1',p_reason:'Investigar falha na entrega',p_before_id:null,p_limit:50,
+    });
+    assert.equal(await transcript.locator('img').count(),0);
+    assert.equal(await transcript.locator('p').last().textContent(),'<img src=x onerror=invalid()>\nSegunda linha');
+    assert.equal(await transcript.locator('p').first().textContent(),'Mensagem 2');
+    await seen('Entregador · Entregador Teste');
+    assert.equal(await reason.evaluate(el=>el.readOnly),true);
+    assert.equal(await older.evaluate(el=>el===document.activeElement),true);
+    await older.click();
+    await seen('51 mensagem(ns) nesta consulta.');
+    assert.equal(await transcript.locator('p').first().textContent(),'Mensagem 1');
+    assert.equal((await call('admin_list_order_messages')).p_before_id,2);
+    assert.equal((await call('admin_list_order_messages')).p_reason,'Investigar falha na entrega');
+    assert.equal(await older.isVisible(),false);
+    await reset.click();
+    assert.equal(await transcript.locator('li').count(),0);
+    assert.equal(await reason.inputValue(),'');
+    await reason.fill('Resposta demorada');
+    await review.click();
+    await page.waitForFunction(()=>typeof window.finishOrderChat==='function');
     await page.getByRole('button',{name:'Fechar',exact:true}).click();
     await page.getByRole('button',{name:'Contas',exact:true}).click();
+    await page.evaluate(()=>window.finishOrderChat());
+    assert.equal(await page.locator('.order-chat-review').count(),0);
+    assert.equal(await page.getByText('Mensagem de uma consulta fechada',{exact:true}).count(),0);
     await seen('Último acesso');
     await page.locator('#search').fill('user@example.invalid');
     await page.getByRole('button',{name:'Pesquisar',exact:true}).click();
@@ -127,6 +189,6 @@ const fake = function() {
     await seen('Sessão terminada.');
     assert.equal(await page.locator('#app').isVisible(),false);
     assert.deepEqual(errors,[]);
-    console.log('PASS: login denial, overview, queue/zone filters, timeline, mobile fit, account search, reason gating, block/unblock, audit, literal individual message, approval and logout (isolated mocks).');
+    console.log('PASS: login denial, overview, queue/zone filters, timeline, scoped order chat review (reason, paging, access rejection, safe rendering, modal cleanup), mobile fit, account search, reason gating, block/unblock, audit, literal individual message, approval and logout (isolated mocks).');
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exit(1)});

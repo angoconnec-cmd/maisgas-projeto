@@ -5,10 +5,12 @@ import '../../../shared/widgets/motion.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/services/contact_profile_service.dart';
 import '../../../core/services/supabase_data_service.dart';
 import '../../../shared/widgets/app_update_button.dart';
 import '../../orders/presentation/order_tracking_screen.dart';
 import '../../orders/presentation/payment_selection_screen.dart';
+import '../../profile/presentation/account_profile_screen.dart';
 import 'addresses_screen.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
@@ -25,6 +27,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       .watchCustomerOrders();
   DeliverySelection? _delivery;
   bool _openingCheckout = false;
+  late Future<bool> _profileReady = ContactProfileService.instance.isComplete();
+
+  Future<void> _editProfile() async {
+    final saved = await openProfileEditor(context);
+    if (saved && mounted) {
+      setState(
+        () => _profileReady = ContactProfileService.instance.isComplete(),
+      );
+    }
+  }
 
   Future<DeliverySelection?> _chooseAddress() async {
     final selection = await Navigator.push<DeliverySelection>(
@@ -67,12 +79,22 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('+Gás'),
-      actions: const [AdminInboxButton(), AppUpdateButton(), LogoutButton()],
+      actions: [
+        IconButton(
+          tooltip: 'Meu perfil',
+          icon: const Icon(Icons.account_circle_outlined),
+          onPressed: _editProfile,
+        ),
+        const AdminInboxButton(),
+        const AppUpdateButton(),
+        const LogoutButton(),
+      ],
     ),
     body: RefreshIndicator(
       onRefresh: () async {
         setState(() {
           _products = _service.fetchProducts();
+          _profileReady = ContactProfileService.instance.isComplete();
           _orders = _service.watchCustomerOrders();
         });
         try {
@@ -90,6 +112,22 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 14),
+          FutureBuilder<bool>(
+            future: _profileReady,
+            builder: (context, snapshot) => snapshot.data == false
+                ? Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.account_circle_outlined),
+                      title: const Text('Completar perfil'),
+                      subtitle: const Text(
+                        'O telefone e a fotografia são necessários para fazer um pedido.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _editProfile,
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.location_on_outlined),

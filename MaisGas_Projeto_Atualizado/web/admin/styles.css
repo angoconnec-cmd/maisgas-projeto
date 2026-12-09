@@ -343,3 +343,20 @@ main { min-width: 0; }
 #dialog:modal { max-height: 90dvh; }
 @media (max-width: 900px) { .metrics.today { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .overview .metrics { grid-template-columns: minmax(0, 1fr); } .toolbar form { min-width: 0; } }
+
+.order-chat-review {
+  min-width: 0;
+  margin: 1rem 0 1.25rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.order-chat-review h3 { margin: 0 0 .5rem; }
+#order-chat-info, .order-chat-status { color: var(--muted); font-size: .875rem; }
+.order-chat-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; margin-top: .75rem; }
+.order-chat-status:empty { margin: 0; }
+.order-chat-history { padding: 0; margin: .75rem 0 0; list-style: none; }
+.order-chat-history li { border-top: 1px solid var(--line); padding: .65rem 0; overflow-wrap: anywhere; }
+.order-chat-history p { white-space: pre-wrap; margin: .35rem 0 0; }
+.order-chat-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.order-chat-meta time { color: var(--muted); font-size: .8rem; }

@@ -2,8 +2,10 @@ import '../../../shared/widgets/motion.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/services/contact_profile_service.dart';
 import '../../../core/services/supabase_data_service.dart';
 import '../../home/presentation/addresses_screen.dart';
+import '../../profile/presentation/account_profile_screen.dart';
 import 'order_confirmation_screen.dart';
 
 class PaymentSelectionScreen extends StatefulWidget {
@@ -99,8 +101,21 @@ class _PaymentSelectionScreenState extends State<PaymentSelectionScreen> {
           builder: (_) => OrderConfirmationScreen(orderId: orderId),
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
+      if (isIncompleteContactProfile(error)) {
+        final profileSaved = await openProfileEditor(context);
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        if (profileSaved) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Perfil completo. Pode confirmar o pedido.'),
+            ),
+          );
+        }
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(

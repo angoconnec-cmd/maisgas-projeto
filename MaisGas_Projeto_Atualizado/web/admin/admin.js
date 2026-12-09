@@ -532,6 +532,142 @@ function detailButton(label, callback, cssClass = "") {
   button.onclick = () => action(callback);
   $("fields").append(button);
 }
+function appendOrderConversation(orderId) {
+  const dialog = $("dialog");
+  const version = authorizationVersion;
+  const pageLimit = 50;
+  const section = node("section");
+  section.className = "order-chat-review";
+  section.setAttribute("aria-labelledby", "order-chat-title");
+  const heading = node("h3", "Histórico da conversa do pedido");
+  heading.id = "order-chat-title";
+  const info = node("p", "Consulte as mensagens apenas para investigar uma ocorrência deste pedido. A consulta e o motivo ficam registados. Só pode ler, não responder.");
+  info.id = "order-chat-info";
+  const label = node("label", "Motivo da consulta");
+  label.htmlFor = "order-chat-reason";
+  const reason = node("textarea");
+  reason.id = "order-chat-reason";
+  reason.rows = 2;
+  reason.maxLength = 500;
+  reason.setAttribute("aria-required", "true");
+  reason.setAttribute("aria-describedby", "order-chat-info order-chat-status");
+  const actions = node("div");
+  actions.className = "order-chat-actions";
+  const review = node("button", "Consultar conversa");
+  const older = node("button", "Carregar mensagens anteriores");
+  older.className = "secondary";
+  older.hidden = true;
+  const clear = node("button", "Encerrar consulta");
+  clear.className = "secondary";
+  clear.hidden = true;
+  for (const button of [review, older, clear]) button.type = "button";
+  actions.append(review, older, clear);
+  const status = node("p");
+  status.id = "order-chat-status";
+  status.className = "order-chat-status";
+  status.setAttribute("role", "status");
+  const history = node("ol");
+  history.className = "order-chat-history";
+  history.setAttribute("role", "list");
+  history.setAttribute("aria-label", "Mensagens da conversa");
+  history.hidden = true;
+  section.append(heading, info, label, reason, actions, status, history);
+  $("fields").append(section);
+
+  let reviewedReason = null;
+  let beforeId = null;
+  let busy = false;
+  let sequence = 0;
+  const isCurrent = (request) => authorized && version === authorizationVersion &&
+    dialog.open && section.isConnected && request === sequence;
+
+  async function read(earlier) {
+    if (busy || !isCurrent(sequence) || (earlier && beforeId == null)) return;
+    const note = earlier ? reviewedReason : reason.value.trim();
+    if (!note || note.length > reason.maxLength) {
+      reason.setAttribute("aria-invalid", "true");
+      status.textContent = "Indique um motivo para consultar a conversa (até 500 caracteres).";
+      reason.focus();
+      return;
+    }
+    reason.removeAttribute("aria-invalid");
+    const request = ++sequence;
+    busy = true;
+    review.disabled = older.disabled = true;
+    reason.readOnly = true;
+    history.setAttribute("aria-busy", "true");
+    status.textContent = "A consultar as mensagens…";
+    let focusAfterRead = null;
+    try {
+      const page = checked(await client.rpc("admin_list_order_messages", {
+        p_order_id: orderId,
+        p_reason: note,
+        p_before_id: earlier ? beforeId : null,
+        p_limit: pageLimit,
+      })) || [];
+      if (!isCurrent(request)) return;
+      if (!Array.isArray(page)) throw new Error("invalid_order_chat_page");
+      const items = [];
+      for (const message of [...page].reverse()) {
+        const item = node("li");
+        const meta = node("div");
+        meta.className = "order-chat-meta";
+        const role = message.sender_role === "customer" ? "Cliente" :
+          message.sender_role === "driver" ? "Entregador" : "Participante";
+        const author = message.sender_name ? `${role} · ${message.sender_name}` : role;
+        const stamp = node("time", formatTime(message.created_at));
+        if (message.created_at) stamp.dateTime = message.created_at;
+        meta.append(node("strong", author), stamp);
+        item.append(meta, node("p", message.body));
+        items.push(item);
+      }
+      history.prepend(...items);
+      history.hidden = !history.children.length;
+      reviewedReason = note;
+      beforeId = page.length === pageLimit ? page.at(-1)?.id ?? null : null;
+      review.hidden = true;
+      clear.hidden = false;
+      older.hidden = beforeId == null;
+      status.textContent = history.hidden ? "Este pedido não tem mensagens." :
+        !page.length ? "Não há mensagens anteriores." :
+        `${history.children.length} mensagem(ns) nesta consulta.`;
+      // Do not strand keyboard focus when a successful response hides its button.
+      if (!earlier || older.hidden) focusAfterRead = older.hidden ? clear : older;
+    } catch (error) {
+      if (isCurrent(request)) {
+        console.error("Falha na consulta da conversa", error.code || error.name);
+        status.textContent = "Não foi possível consultar a conversa. Verifique a ligação e as permissões.";
+      }
+    } finally {
+      if (isCurrent(request)) {
+        busy = false;
+        review.disabled = older.disabled = false;
+        reason.readOnly = reviewedReason !== null;
+        history.removeAttribute("aria-busy");
+        focusAfterRead?.focus();
+      }
+    }
+  }
+
+  reason.addEventListener("input", () => reason.removeAttribute("aria-invalid"));
+  review.onclick = () => read(false);
+  older.onclick = () => read(true);
+  clear.onclick = () => {
+    sequence++;
+    reviewedReason = beforeId = null;
+    busy = false;
+    history.replaceChildren();
+    history.hidden = older.hidden = clear.hidden = true;
+    history.removeAttribute("aria-busy");
+    review.hidden = review.disabled = older.disabled = reason.readOnly = false;
+    reason.value = "";
+    status.textContent = "Consulta encerrada.";
+    reason.focus();
+  };
+}
+$("dialog").addEventListener("close", () => {
+  if (!$("dialog").open) $("fields").querySelector(".order-chat-review")?.remove();
+});
 async function detail(row, view = tab) {
   if (!authorized) return;
   if (view === "products" || view === "zones") {
@@ -744,7 +880,9 @@ async function detail(row, view = tab) {
       const li = node("li"); li.append(node("strong", eventLabels[event.event] || event.event), node("p", formatTime(event.created_at))); list.append(li);
     }
     if (!list.children.length) list.append(node("li", "Sem eventos com horário registado."));
-    $("fields").append(title, list, node("h3", "Dados do pedido"));
+    $("fields").append(title, list);
+    appendOrderConversation(order.id);
+    $("fields").append(node("h3", "Dados do pedido"));
     for (const [key, value] of Object.entries(order))
       detailLine(
         names[key],

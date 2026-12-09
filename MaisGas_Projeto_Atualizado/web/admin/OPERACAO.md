@@ -8,6 +8,10 @@ A administração continua a ser uma aplicação HTML no endereço `/admin/index
 - O alerta de atraso usa 90 minutos desde a aceitação (ou desde a criação se a aceitação não tiver data), apenas para encomendas atribuídas e ainda em curso. Trata-se de um critério operacional inicial, não de um prazo prometido ao cliente.
 - A linha do tempo importa apenas datas antigas guardadas na fonte (criação, aceitação, entrega), e regista novas alterações daqui em diante. Não inventa horas antigas de saída ou cancelamento.
 
+## Consultar uma conversa de pedido
+
+Em **Pedidos → Ver detalhes → Histórico da conversa do pedido**, introduza o motivo da consulta para investigar uma ocorrência concreta. A consulta é só de leitura, fica registada no servidor e pode carregar mensagens anteriores do mesmo pedido. O painel não apresenta uma caixa global nem permite responder ou exportar a conversa.
+
 ## Base de dados e pré-visualização
 
 1. Usar um projecto Supabase separado com o esquema-base revisto, utilizadores sintéticos e documentos fictícios. Não restaurar dados de clientes para um projecto de teste.
