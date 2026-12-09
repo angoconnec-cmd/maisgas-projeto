@@ -81,3 +81,18 @@ com a mesma chave e um código de versão maior, exclusivamente no bucket
 SHA-256 e o certificado do ficheiro guardado no bucket. Não envie a chave
 ou a senha para o Supabase. A confirmação final da instalação é feita no
 telemóvel.
+
+## Recuperação de senha
+
+**Esqueci a senha** abre o formulário web. No Android, o formulário abre no
+navegador para o pedido e a abertura do e-mail usarem a mesma sessão do
+navegador (PKCE). O Supabase Auth precisa de permitir
+`https://maisgas-projeto.vercel.app/` como URL de retorno e enviar o e-mail
+do modelo de recuperação. Verifique a configuração de envio e teste com
+uma conta fictícia ou uma conta autorizada antes de confiar na entrega.
+
+O ecrã de nova senha só abre para um evento válido `passwordRecovery` com
+a sessão correspondente. As mensagens do pedido de recuperação não
+distinguem endereços registados de não registados. Nunca peça uma senha
+por chat. Se o Google OAuth não estiver configurado, não mostre um botão
+que pareça funcional.

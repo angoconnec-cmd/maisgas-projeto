@@ -14,6 +14,12 @@ class SupabaseAuthService {
     return _client.auth.signInWithPassword(email: email, password: password);
   }
 
+  Future<void> requestPasswordRecovery(String email) =>
+      _client.auth.resetPasswordForEmail(
+        email,
+        redirectTo: 'https://maisgas-projeto.vercel.app/',
+      );
+
   Future<AuthResponse> signUpWithEmail({
     bool isDriver = false,
     required String email,
@@ -56,7 +62,8 @@ class SupabaseAuthService {
       await signOut();
       throw const AuthException('Esta conta está indisponível.');
     }
-    return profile['role'] == 'driver' || user.userMetadata?['requested_driver'] == true;
+    return profile['role'] == 'driver' ||
+        user.userMetadata?['requested_driver'] == true;
   }
 
   Future<void> signOut() => _client.auth.signOut();

@@ -1,11 +1,30 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/mais_gas_button.dart';
 import '../../home/presentation/customer_main_screen.dart';
 import '../../auth/presentation/driver_registration_screen.dart';
 import 'account_type_screen.dart';
+import 'password_recovery_screen.dart';
 import '../../../core/services/supabase_auth_service.dart';
+
+String loginErrorMessage(Object error) {
+  if (error is AuthException) {
+    if (error.code == 'invalid_credentials' || error.code == 'user_not_found') {
+      return 'E-mail ou senha incorrectos. Confirme os dados ou recupere a senha.';
+    }
+    if (error.code == 'email_not_confirmed') {
+      return 'Confirme o e-mail para entrar. Verifique a caixa de entrada e o spam.';
+    }
+    if (error.code == 'over_request_rate_limit' || error.statusCode == '429') {
+      return 'Muitas tentativas. Aguarde um momento antes de tentar novamente.';
+    }
+  }
+  return 'Não foi possível entrar. Verifique a ligação e tente novamente.';
+}
 
 class LoginScreen extends StatefulWidget {
   final bool isVendor;
@@ -50,9 +69,9 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) _navigateToHome(isDriver);
     } catch (error) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Não foi possivel entrar: $error')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(loginErrorMessage(error))));
     }
     if (mounted) setState(() => _isLoading = false);
   }
@@ -66,16 +85,19 @@ class _LoginScreenState extends State<LoginScreen> {
         0xFFFDF8F5,
       ), // Tom pêssego suave fiel às imagens
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Colors.black,
-            size: 20,
-          ),
-          onPressed: () => Navigator.pop(context),
-        ),
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_ios_new,
+                  color: Colors.black,
+                  size: 20,
+                ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -121,44 +143,17 @@ class _LoginScreenState extends State<LoginScreen> {
                 fullWidth: true,
               ),
 
-              const SizedBox(height: 32),
-
-              // DIVISOR
-              Row(
-                children: [
-                  Expanded(
-                    child: Divider(color: Colors.black.withOpacity(0.05)),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'OU',
-                      style: TextStyle(
-                        color: Colors.grey,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Divider(color: Colors.black.withOpacity(0.05)),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 32),
-
-              // MANEIRA 2: GOOGLE (Social Login)
-              _buildSocialButton(
-                label: 'Continuar com Google',
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Login com Google sera adicionado depois.'),
-                  ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: _isLoading ? null : _recoverPassword,
+                  child: const Text('Esqueci a senha'),
                 ),
               ),
 
-              const SizedBox(height: 48),
+              const SizedBox(height: 32),
+
+              const SizedBox(height: 12),
 
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -192,6 +187,37 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _recoverPassword() async {
+    if (kIsWeb) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PasswordRecoveryRequestScreen(
+            initialEmail: _emailController.text.trim(),
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      if (await launchUrl(
+        Uri.parse(recoveryWebAddress),
+        mode: LaunchMode.externalApplication,
+      ))
+        return;
+    } catch (_) {
+      // The website is also available by entering its address manually.
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Abra o site do +Gás no navegador para recuperar a senha.',
+          ),
+        ),
+      );
+    }
   }
 
   void _navigateToHome(bool isDriver) {
@@ -252,38 +278,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSocialButton({
-    required String label,
-    required VoidCallback onPressed,
-  }) {
-    return InkWell(
-      onTap: onPressed,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.black.withOpacity(0.05)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.account_circle_outlined,
-              size: 24,
-              color: Colors.redAccent,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-          ],
-        ),
       ),
     );
   }
