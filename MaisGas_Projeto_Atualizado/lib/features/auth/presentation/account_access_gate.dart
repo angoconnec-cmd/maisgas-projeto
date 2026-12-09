@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../shared/widgets/motion.dart';
+
 /// The navigator is discarded on suspension, so no previously opened route,
 /// dialog, deep link, or cached in-app screen is available while restricted.
 class AccountAccessGate extends StatefulWidget {
@@ -13,7 +15,7 @@ class AccountAccessGate extends StatefulWidget {
     required this.sendAppeal,
     required this.signOut,
     required this.child,
-    this.interval = const Duration(seconds: 8),
+    this.interval = const Duration(seconds: 4),
   });
 
   final String? Function() currentUserId;
@@ -24,8 +26,23 @@ class AccountAccessGate extends StatefulWidget {
   final Widget child;
   final Duration interval;
 
+  /// Recheck before turning missing, permission-filtered data into a
+  /// misleading feature-specific message.
+  static Future<void> verifyBeforeAccessError(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_AccountAccessScope>()?.verify() ??
+      Future<void>.value();
+
   @override
   State<AccountAccessGate> createState() => _AccountAccessGateState();
+}
+
+class _AccountAccessScope extends InheritedWidget {
+  const _AccountAccessScope({required this.verify, required super.child});
+
+  final Future<void> Function() verify;
+
+  @override
+  bool updateShouldNotify(_AccountAccessScope oldWidget) => false;
 }
 
 class _AccountAccessGateState extends State<AccountAccessGate> {
@@ -35,6 +52,7 @@ class _AccountAccessGateState extends State<AccountAccessGate> {
   String? _user;
   Map<String, dynamic>? _access;
   bool _checking = false;
+  Future<void>? _request;
   bool _verified = false;
   bool _failed = false;
   bool _signingOut = false;
@@ -44,39 +62,65 @@ class _AccountAccessGateState extends State<AccountAccessGate> {
   void initState() {
     super.initState();
     _user = widget.currentUserId();
-    _subscription = widget.userChanges.listen((_) {
-      final id = widget.currentUserId();
-      if (id == _user) return;
-      setState(() {
-        _user = id;
-        _access = null;
-        _verified = false;
-        _failed = false;
-        _checking = false;
-        _generation++;
-      });
-      if (id != null) unawaited(_check());
-    }, onError: (_, __) {});
+    _subscription = widget.userChanges.listen(
+      (_) => _syncUser(),
+      onError: (_, __) {},
+    );
     _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (_user != null) {
-          setState(() => _verified = false);
-          unawaited(_check());
+      onStateChange: (state) {
+        // Flutter web stays inactive when the active tab/window loses focus
+        // but is still visible, including while using the admin in another tab.
+        if (state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.inactive) {
+          _syncUser();
+          if (_user != null) unawaited(_check());
         }
       },
     );
     _timer = Timer.periodic(widget.interval, (_) {
-      if (WidgetsBinding.instance.lifecycleState == null ||
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _syncUser();
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null ||
+          state == AppLifecycleState.resumed ||
+          state == AppLifecycleState.inactive) {
         unawaited(_check());
       }
     });
     if (_user != null) unawaited(_check());
   }
 
-  Future<void> _check() async {
+  void _syncUser() {
+    if (!mounted) return;
+    final id = widget.currentUserId();
+    if (id == _user) return;
+    setState(() {
+      _user = id;
+      _access = null;
+      _verified = false;
+      _failed = false;
+      _checking = false;
+      _request = null;
+      _generation++;
+    });
+    if (id != null) unawaited(_check());
+  }
+
+  Future<void> _check() {
     final user = _user;
-    if (user == null || _checking || _signingOut || !mounted) return;
+    if (user == null || _signingOut || !mounted) return Future<void>.value();
+    final generation = _generation;
+    return _request ??= Future<void>.microtask(() async {
+      if (mounted && generation == _generation) await _load(user);
+    });
+  }
+
+  Future<void> _verifyBeforeAccessError() {
+    _syncUser();
+    if (_user != null && _verified) setState(() => _verified = false);
+    return _check();
+  }
+
+  Future<void> _load(String user) async {
     final generation = _generation;
     setState(() {
       _checking = true;
@@ -108,8 +152,10 @@ class _AccountAccessGateState extends State<AccountAccessGate> {
         _failed = true;
       });
     } finally {
-      if (mounted && generation == _generation)
+      if (mounted && generation == _generation) {
+        _request = null;
         setState(() => _checking = false);
+      }
     }
   }
 
@@ -139,7 +185,12 @@ class _AccountAccessGateState extends State<AccountAccessGate> {
       child: Center(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            20 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: Card(
@@ -168,16 +219,19 @@ class _AccountAccessGateState extends State<AccountAccessGate> {
     if (state == 'suspended' || state == 'unavailable') {
       final restricted = _shell(
         state == 'suspended'
-            ? _SuspensionNotice(
-                key: ValueKey(_user),
-                access: _access!,
-                send: (body) async {
-                  await widget.sendAppeal(body);
-                  await _check();
-                },
-                refresh: _checking ? null : _check,
-                signOut: signOut,
-                verificationFailed: _failed,
+            ? MotionEntry(
+                duration: 320,
+                child: _SuspensionNotice(
+                  key: ValueKey(_user),
+                  access: _access!,
+                  send: (body) async {
+                    await widget.sendAppeal(body);
+                    await _check();
+                  },
+                  refresh: _checking ? null : _check,
+                  signOut: signOut,
+                  verificationFailed: _failed,
+                ),
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,43 +268,46 @@ class _AccountAccessGateState extends State<AccountAccessGate> {
     // Preserve the current route through routine checks. While not verified the
     // route is offstage, with no focus or interaction and no visible private data.
     final permitted = _verified && state == 'active';
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Offstage(
-          offstage: !permitted,
-          child: ExcludeFocus(
-            excluding: !permitted,
-            child: TickerMode(enabled: permitted, child: widget.child),
-          ),
-        ),
-        if (!permitted)
-          _shell(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Verificação de acesso',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 12),
-                if (_checking)
-                  const LinearProgressIndicator()
-                else
-                  const Text(
-                    'Não foi possível confirmar o estado da conta. Verifica a ligação e tenta novamente.',
-                  ),
-                const SizedBox(height: 12),
-                if (_failed)
-                  OutlinedButton(
-                    onPressed: _check,
-                    child: const Text('Tentar novamente'),
-                  ),
-                signOut,
-              ],
+    return _AccountAccessScope(
+      verify: _verifyBeforeAccessError,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: !permitted,
+            child: ExcludeFocus(
+              excluding: !permitted,
+              child: TickerMode(enabled: permitted, child: widget.child),
             ),
           ),
-      ],
+          if (!permitted)
+            _shell(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Verificação de acesso',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  if (_checking)
+                    const LinearProgressIndicator()
+                  else
+                    const Text(
+                      'Não foi possível confirmar o estado da conta. Verifica a ligação e tenta novamente.',
+                    ),
+                  const SizedBox(height: 12),
+                  if (_failed)
+                    OutlinedButton(
+                      onPressed: _check,
+                      child: const Text('Tentar novamente'),
+                    ),
+                  signOut,
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -277,6 +334,7 @@ class _SuspensionNotice extends StatefulWidget {
 
 class _SuspensionNoticeState extends State<_SuspensionNotice> {
   final _body = TextEditingController();
+  bool _instructions = false;
   bool _form = false;
   bool _sending = false;
   bool _submitted = false;
@@ -324,6 +382,11 @@ class _SuspensionNoticeState extends State<_SuspensionNotice> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final primary = FilledButton.styleFrom(
+      backgroundColor: const Color(0xFFFF6A13),
+      foregroundColor: const Color(0xFF14110F),
+      minimumSize: const Size(0, 48),
+    );
     final reason = widget.access['reason'] as String?;
     final category = widget.access['category'];
     final appeal = widget.access['appeal'] as Map?;
@@ -356,17 +419,33 @@ class _SuspensionNoticeState extends State<_SuspensionNotice> {
           ),
         ),
         const SizedBox(height: 18),
-        Text(
-          'A tua conta foi suspensa',
-          style: theme.textTheme.headlineSmall?.copyWith(
+        const Text(
+          '+GÁS  /  ESTADO DA CONTA',
+          style: TextStyle(
+            color: Color(0xFF6B4035),
+            fontSize: 12,
             fontWeight: FontWeight.w800,
+            letterSpacing: 1.1,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Semantics(
+          header: true,
+          liveRegion: true,
+          child: Text(
+            'A tua conta foi suspensa',
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
         const SizedBox(height: 10),
         Text(switch (category) {
-          'terms' => 'A tua conta foi suspensa por violação dos Termos de Utilização do +Gás.',
+          'terms' =>
+            'A tua conta foi suspensa por violação dos Termos de Utilização do +Gás.',
           'security' => 'A tua conta foi suspensa por motivos de segurança.',
-          _ => 'O acesso à plataforma está bloqueado enquanto a suspensão estiver em vigor.',
+          _ =>
+            'O acesso à plataforma está bloqueado enquanto a suspensão estiver em vigor.',
         }),
         const SizedBox(height: 18),
         DecoratedBox(
@@ -386,8 +465,9 @@ class _SuspensionNoticeState extends State<_SuspensionNotice> {
                   ),
                 ),
                 const SizedBox(height: 5),
-                SelectableText(
-                  reason ?? 'Não foi publicado um motivo para esta suspensão. Podes pedir esclarecimentos ao apoio.',
+                Text(
+                  reason ??
+                      'Não foi publicado um motivo para esta suspensão. Podes pedir esclarecimentos ao apoio.',
                 ),
               ],
             ),
@@ -406,35 +486,79 @@ class _SuspensionNoticeState extends State<_SuspensionNotice> {
               padding: const EdgeInsets.only(top: 8),
               child: SelectableText('Equipa +Gás: ${response['body']}'),
             ),
-        ] else ...[
-          const Text(
-            'Se acreditas que isto foi um erro, podes contestar a decisão junto da equipa de apoio.',
+        ] else
+          AnimatedSize(
+            duration: motion(context, 220),
+            alignment: Alignment.topCenter,
+            curve: Curves.easeOutCubic,
+            child: !_instructions
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'A suspensão impede o acesso aos pedidos e às outras funções. Se achas que houve um erro, podes pedir uma revisão.',
+                      ),
+                      const SizedBox(height: 12),
+                      PressFeedback(
+                        child: FilledButton.icon(
+                          style: primary,
+                          onPressed: () => setState(() => _instructions = true),
+                          icon: const Icon(Icons.info_outline),
+                          label: const Text('Ver como contestar'),
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Como pedir uma revisão',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        '1. Explica por que consideras que houve um erro.',
+                      ),
+                      const SizedBox(height: 4),
+                      const Text('2. Envia a contestação à equipa de apoio.'),
+                      const SizedBox(height: 4),
+                      const Text(
+                        '3. Consulta a resposta neste ecrã. O acesso só volta quando a equipa levantar a suspensão.',
+                      ),
+                      const SizedBox(height: 14),
+                      if (!_form)
+                        PressFeedback(
+                          child: FilledButton.icon(
+                            style: primary,
+                            onPressed: () => setState(() => _form = true),
+                            icon: const Icon(Icons.chat_bubble_outline),
+                            label: const Text('Contestar suspensão'),
+                          ),
+                        )
+                      else ...[
+                        TextField(
+                          controller: _body,
+                          maxLength: 2000,
+                          minLines: 3,
+                          maxLines: 5,
+                          enabled: !_sending,
+                          decoration: InputDecoration(
+                            labelText: 'Mensagem para o apoio',
+                            errorText: _error,
+                          ),
+                        ),
+                        FilledButton(
+                          style: primary,
+                          onPressed: _sending ? null : _send,
+                          child: Text(
+                            _sending ? 'A enviar…' : 'Enviar contestação',
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
           ),
-          const SizedBox(height: 12),
-          if (!_form)
-            FilledButton.icon(
-              onPressed: () => setState(() => _form = true),
-              icon: const Icon(Icons.chat_bubble_outline),
-              label: const Text('Contestar suspensão'),
-            )
-          else ...[
-            TextField(
-              controller: _body,
-              maxLength: 2000,
-              minLines: 3,
-              maxLines: 5,
-              enabled: !_sending,
-              decoration: InputDecoration(
-                labelText: 'Mensagem para o apoio',
-                errorText: _error,
-              ),
-            ),
-            FilledButton(
-              onPressed: _sending ? null : _send,
-              child: Text(_sending ? 'A enviar…' : 'Enviar contestação'),
-            ),
-          ],
-        ],
         if (widget.verificationFailed)
           const Padding(
             padding: EdgeInsets.only(top: 10),

@@ -43,6 +43,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Página privada'), findsOneWidget);
 
+      // The browser is already visible but inactive before suspension.
+      // Only the periodic check can see the later block.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
       access = {
         'state': 'suspended',
         'category': 'terms',
@@ -53,6 +57,10 @@ void main() {
       expect(find.text('Página privada', skipOffstage: false), findsNothing);
       expect(find.text('A tua conta foi suspensa'), findsOneWidget);
       expect(find.text('Motivo público de teste'), findsOneWidget);
+      await tester.tap(find.text('Ver como contestar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Como pedir uma revisão'), findsOneWidget);
+      await tester.ensureVisible(find.text('Contestar suspensão'));
       await tester.tap(find.text('Contestar suspensão'));
       await tester.pumpAndSettle();
       await tester.enterText(

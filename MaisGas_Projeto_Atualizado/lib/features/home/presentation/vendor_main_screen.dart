@@ -1,4 +1,5 @@
 import '../../android_install/android_install_offer.dart';
+import '../../auth/presentation/account_access_gate.dart';
 import '../../messages/presentation/admin_inbox_screen.dart';
 import '../../../shared/widgets/account_menu.dart';
 import '../../../core/services/driver_location_service.dart';
@@ -49,8 +50,18 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
   }
 
   Future<_Dashboard> _load() async {
+    try {
+      return await _loadDashboard();
+    } on PostgrestException {
+      if (mounted) await AccountAccessGate.verifyBeforeAccessError(context);
+      rethrow;
+    }
+  }
+
+  Future<_Dashboard> _loadDashboard() async {
     final driver = await _service.fetchDriver();
     if (driver == null || driver['approval_status'] != 'approved') {
+      if (mounted) await AccountAccessGate.verifyBeforeAccessError(context);
       return (
         driver: driver,
         zones: <DeliveryZone>[],
@@ -78,7 +89,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     try {
       await _dashboard;
     } catch (_) {
-      // The FutureBuilder displays the error and a retry action.
+      // The FutureBuilder displays non-account errors and a retry action.
     } finally {
       _refreshing = false;
     }
