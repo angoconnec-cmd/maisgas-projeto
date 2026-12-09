@@ -19,6 +19,7 @@ const fake = function() {
     created_at:now,
   })).reverse();
   window.calls = [];
+  window.resetDriver = (fields={}) => Object.assign(driver, {approval_status:"pending", rejection_reason:null, training_completed:true, doc_vehicle_path:"three"}, fields);
   let user = null;
   const result = (data) => ({data});
   const client = {
@@ -57,11 +58,17 @@ const fake = function() {
         default: return Promise.resolve({error:{code:'unexpected_rpc'}});
       }
     },
+    storage: { from: bucket => ({
+      async createSignedUrl(file, expires) {
+        window.calls.push(["signDriverDocument", {bucket, file, expires}]);
+        return result({signedUrl:"http://mock.invalid/admin/fixture-private-document"});
+      },
+    })},
     from(table) {
       const data = {orders:[row],zones:[{id:'z1',name:'Namibe'}],drivers:[driver],profiles:[account]}[table] || [];
       const chain = {then(onFulfilled,onRejected){return Promise.resolve(chain.singleRequested?result(data[0]):{...result(data),count:data.length}).then(onFulfilled,onRejected);},
         single(){chain.singleRequested=true;return chain;}};
-      for (const method of ['select','eq','ilike','order','range']) chain[method]=()=>chain;
+      for (const method of ['select','eq','ilike','in','order','range']) chain[method]=()=>chain;
       return chain;
     },
   };
@@ -71,7 +78,7 @@ const fake = function() {
 (async () => {
   const browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {}),headless:true,args:['--no-sandbox']});
   try {
-    const page = await browser.newPage({viewport:{width:375,height:850}});
+    const page = await browser.newPage({viewport:{width:Number(process.env.TEST_VIEWPORT_WIDTH||375),height:850}});
     const errors = [];
     page.on('pageerror',err=>errors.push(err.message));
     page.on('dialog', dialog=>dialog.accept());
@@ -178,13 +185,40 @@ const fake = function() {
     await page.getByRole('button',{name:'Fechar',exact:true}).click();
     await page.getByRole('button',{name:'Visão geral',exact:true}).click();
     await page.getByRole('button',{name:'Rever cadastros',exact:true}).click();
-    await page.getByRole('button',{name:'Ver detalhes',exact:true}).click();
-    await page.getByRole('button',{name:'Rejeitar',exact:true}).click();
+    const reviewDriver = page.getByRole('button',{name:/Ver candidatura de Cliente Teste/});
+    await reviewDriver.waitFor();
+    assert.equal(await page.locator('#tbody').getByText('c825cad7-1efd-4d65-9d11-5f32737ff3a1',{exact:true}).count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    await reviewDriver.click();
+    await seen('Dados do entregador');
+    await seen('3 de 3 enviados. Abra cada ficheiro para conferir a legibilidade e os dados.');
+    const reviewDialog=page.getByRole('dialog');
+    assert.equal(await reviewDialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    assert.equal(await reviewDialog.locator('a').count(),0);
+    await reviewDialog.getByRole('button',{name:'Consultar Bilhete de identidade',exact:true}).click();
+    const privateLink=reviewDialog.getByRole('link',{name:'Abrir Bilhete de identidade numa nova aba'});
+    await privateLink.waitFor();
+    assert.equal(await privateLink.getAttribute('rel'),'noopener noreferrer');
+    assert.deepEqual(await call('signDriverDocument'),{bucket:'driver-docs',file:'one',expires:60});
+    await reviewDialog.getByRole('button',{name:'Rejeitar…',exact:true}).click();
+    assert.equal(await reviewDialog.getByRole('button',{name:'Aprovar entregador',exact:true}).isVisible(),false);
+    await reviewDialog.getByRole('button',{name:'Confirmar rejeição',exact:true}).click();
     await seen('Indique o motivo da rejeição.');
     assert.equal(await call('admin_review_driver'),undefined);
-    await page.getByRole('button',{name:'Aprovar',exact:true}).click();
-    await seen('Decisão guardada.');
-    assert.equal((await call('admin_review_driver')).p_approved,true);
+    await reviewDialog.getByRole('button',{name:'Voltar',exact:true}).click();
+    await reviewDialog.getByRole('button',{name:'Aprovar entregador',exact:true}).click();
+    await seen('Entregador aprovado.');
+    assert.deepEqual(await call('admin_review_driver'),{p_id:'c825cad7-1efd-4d65-9d11-5f32737ff3a1',p_approved:true,p_reason:null});
+    await page.evaluate(()=>window.resetDriver({doc_vehicle_path:null}));
+    await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+    await reviewDriver.click();
+    await seen('2 de 3 enviados. Abra cada ficheiro para conferir a legibilidade e os dados.');
+    assert.equal(await reviewDialog.getByRole('button',{name:'Aprovar entregador',exact:true}).isDisabled(),true);
+    await reviewDialog.getByRole('button',{name:'Rejeitar…',exact:true}).click();
+    await reviewDialog.getByLabel('Motivo da rejeição').fill('Documento do veículo em falta');
+    await reviewDialog.getByRole('button',{name:'Confirmar rejeição',exact:true}).click();
+    await seen('Candidatura rejeitada.');
+    assert.deepEqual(await call('admin_review_driver'),{p_id:'c825cad7-1efd-4d65-9d11-5f32737ff3a1',p_approved:false,p_reason:'Documento do veículo em falta'});
     await page.getByRole('button',{name:'Sair da conta',exact:true}).click();
     await seen('Sessão terminada.');
     assert.equal(await page.locator('#app').isVisible(),false);

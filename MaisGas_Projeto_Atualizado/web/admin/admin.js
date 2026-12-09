@@ -8,6 +8,12 @@ const labels = {
   pending: "Pendente",
   approved: "Aprovado",
   rejected: "Rejeitado",
+  car: "Carro",
+  van: "Carrinha",
+  tricycle: "Triciclo",
+  motorcycle: "Mota",
+  motorbike: "Mota",
+  truck: "Camião",
   searching: "À procura",
   accepted: "Aceite",
   buying: "Em recolha",
@@ -47,12 +53,11 @@ const sections = {
       "created_at",
     ],
     headers: [
-      "Identificador",
-      "Matrícula",
+      "Entregador",
       "Veículo",
-      "Aprovação",
-      "Online",
-      "Instrução concluída",
+      "Estado",
+      "Instruções",
+      "Disponibilidade",
       "Cadastro",
     ],
     search: "plate",
@@ -277,6 +282,8 @@ function selectTab(next, filters = {}, invoke = true) {
   });
   $("overview").hidden = tab !== "overview";
   $("records").hidden = tab === "overview" || tab === "support";
+  $("records").dataset.view = tab;
+  $("drivers-intro").hidden = tab !== "drivers";
   $("support").hidden = tab !== "support";
   $("support-rows").replaceChildren();
   $("support-count").textContent = "";
@@ -319,7 +326,8 @@ $("next").onclick = () => {
 function statusCell(value) {
   const chip = node("span", labels[value] || value || "—");
   chip.className = "badge";
-  if (value === "blocked") chip.classList.add("badge-danger");
+  if (["blocked", "rejected"].includes(value)) chip.classList.add("badge-danger");
+  if (value === "pending") chip.classList.add("badge-pending");
   if (["delivered", "approved", "active"].includes(value)) chip.classList.add("badge-success");
   return chip;
 }
@@ -425,12 +433,21 @@ async function showRecords(version) {
   if (version !== generation || !authorized) return;
   rows = result.rows || [];
   total = result.total || 0;
+  const driversView = tab === "drivers";
+  const driverProfiles = new Map();
+  if (driversView && rows.length) {
+    const profiles = await client.from("profiles").select("id,name").in("id", rows.map(({id}) => id));
+    if (version !== generation || !authorized) return;
+    if (!profiles.error) for (const profile of profiles.data || []) driverProfiles.set(profile.id, profile);
+  }
   const head = node("tr");
   for (const name of [...section.headers, "Acções"]) {
-    const th = node("th", name); th.scope = "col"; head.append(th);
+    const th = node("th", name); th.scope = "col"; th.setAttribute("role", "columnheader"); head.append(th);
   }
+  head.setAttribute("role", "row");
   $("thead").replaceChildren(head);
   $("tbody").replaceChildren(...rows.map((row) => {
+    if (driversView) return driverListRow(row, driverProfiles.get(row.id));
     const tr = node("tr");
     for (const key of section.columns) {
       const td = node("td");
@@ -444,7 +461,7 @@ async function showRecords(version) {
     tr.append(td);
     return tr;
   }));
-  if (!rows.length) $("tbody").append(blankRow("Nenhum registo encontrado.", section.columns.length + 1));
+  if (!rows.length) $("tbody").append(blankRow(driversView ? "Nenhuma candidatura encontrada. Experimente outro filtro." : "Nenhum registo encontrado.", section.headers.length + 1));
   $("count").textContent = `${fmt.format(total)} ${total === 1 ? "registo" : "registos"}`;
   $("page").textContent = `Página ${page + 1} de ${Math.max(1, Math.ceil(total / pageSize))}`;
   $("previous").disabled = page === 0;
@@ -605,7 +622,9 @@ async function load() {
   else await showRecords(version);
   if (version === generation && authorized) $("updated").textContent = `Actualizado: ${formatTime(Date.now())} (Angola)`;
 }
-function openDialog(title) {
+function openDialog(title, layout = "") {
+  $("dialog").dataset.layout = layout;
+  $("dialog-kicker").hidden = layout !== "driver-review";
   $("dialog-title").textContent = title;
   $("fields").replaceChildren();
   saveAction = null;
@@ -905,6 +924,236 @@ function appendSupportRequeue(order, ticket) {
   section.append(title, summary, reasonLabel, reason, checkLabel, relaunch);
   $("fields").append(section);
 }
+const driverDocuments = [
+  ["doc_bi_path", "Bilhete de identidade", "BI"],
+  ["doc_licence_path", "Carta de condução", "CC"],
+  ["doc_vehicle_path", "Documento do veículo", "DV"],
+];
+function driverEntity(name, secondary, css = "") {
+  const group = node("div");
+  group.className = `driver-entity ${css}`;
+  const initials = node("span", name.trim().split(/\s+/u).slice(0, 2).map((part) => [...part][0]).join("").toUpperCase() || "E");
+  initials.className = "driver-initials";
+  initials.setAttribute("aria-hidden", "true");
+  const text = node("div");
+  text.append(node("strong", name), node("small", secondary));
+  group.append(initials, text);
+  return group;
+}
+function driverListRow(row, profile) {
+  const tr = node("tr");
+  tr.className = "driver-row";
+  tr.setAttribute("role", "row");
+  const cell = (style, content) => {
+    const td = node("td");
+    td.className = style;
+    td.setAttribute("role", "cell");
+    td.append(content);
+    tr.append(td);
+    return td;
+  };
+  const name = profile?.name?.trim() || "Entregador";
+  cell("driver-person", driverEntity(name, row.plate ? `Matrícula ${row.plate}` : "Sem matrícula"));
+  cell("driver-vehicle", node("span", display(row.vehicle, "vehicle")));
+  cell("driver-state", statusCell(row.approval_status));
+  cell("driver-training", node("span", row.training_completed ? "Concluída" : "Por concluir"));
+  cell("driver-online", node("span", row.online ? "Online" : "Offline"));
+  cell("driver-date", node("span", formatTime(row.created_at)));
+  const button = tableAction("Ver candidatura", () => detail(row, "drivers"));
+  button.setAttribute("aria-label", `Ver candidatura de ${name}${row.plate ? `, matrícula ${row.plate}` : ""}`);
+  cell("driver-list-action", button);
+  return tr;
+}
+function driverFact(list, label, value) {
+  const group = node("div");
+  group.append(node("dt", label), node("dd", value || "—"));
+  list.append(group);
+}
+function reviewSection(title, detail) {
+  const section = node("section");
+  section.className = "driver-review-section";
+  section.append(node("h3", title));
+  if (detail) section.append(node("p", detail));
+  return section;
+}
+function reviewButton(label, className, handler) {
+  const button = node("button", label);
+  button.type = "button";
+  button.className = className;
+  button.onclick = handler;
+  return button;
+}
+function renderDriverReview(row, driver, profile) {
+  openDialog(profile.name || "Entregador", "driver-review");
+  const root = node("div");
+  root.className = "driver-review-body";
+  const active = () => authorized && $("dialog").open && root.isConnected;
+  const overview = reviewSection("Dados do entregador");
+  const intro = node("div");
+  intro.className = "driver-review-intro";
+  intro.append(
+    node("small", row.created_at ? `Enviada em ${formatTime(row.created_at)} · Angola` : "Candidatura à plataforma"),
+    statusCell(driver.approval_status),
+  );
+  const facts = node("dl");
+  facts.className = "driver-review-facts";
+  driverFact(facts, "Telefone", profile.phone);
+  driverFact(facts, "Bilhete de identidade", driver.identity_number);
+  driverFact(facts, "Veículo e matrícula", [driver.vehicle && display(driver.vehicle, "vehicle"), driver.plate].filter(Boolean).join(" · "));
+  driverFact(facts, "Instruções", driver.training_completed ? "Concluídas" : "Por concluir");
+  overview.append(intro, facts);
+  if (driver.approval_status === "rejected" && driver.rejection_reason) {
+    const previousDecision = node("div");
+    previousDecision.className = "driver-review-history";
+    previousDecision.append(node("strong", "Motivo da rejeição"), node("p", driver.rejection_reason));
+    overview.append(previousDecision);
+  }
+
+  const submittedCount = driverDocuments.filter(([key]) => driver[key]).length;
+  const documents = reviewSection("Documentos", `${submittedCount} de ${driverDocuments.length} enviados. Abra cada ficheiro para conferir a legibilidade e os dados.`);
+  const list = node("ul");
+  list.className = "driver-document-list";
+  for (const [key, label, abbreviation] of driverDocuments) {
+    const item = node("li");
+    const icon = node("span", abbreviation);
+    icon.className = "driver-doc-icon";
+    icon.setAttribute("aria-hidden", "true");
+    const meta = node("span");
+    meta.className = "driver-doc-meta";
+    meta.append(node("strong", label), node("small", driver[key] ? "Recebido" : "Por enviar"));
+    item.append(icon, meta);
+    if (driver[key]) {
+      const resource = driver[key];
+      const bucket = resource.includes("/driver-docs/") ? "private-delivery-files" : "driver-docs";
+      const control = node("div");
+      control.className = "driver-doc-control";
+      let expiration;
+      const labelFor = `Consultar ${label}`;
+      const button = reviewButton("Consultar", "secondary", () => action(async () => {
+        button.disabled = true;
+        button.textContent = "A preparar…";
+        try {
+          const authorization = authorizationVersion;
+          const result = checked(await client.storage.from(bucket).createSignedUrl(resource, 60));
+          if (!active() || authorization !== authorizationVersion) return;
+          const href = new URL(result.signedUrl);
+          if (!["https:", "http:"].includes(href.protocol) || href.origin !== new URL(config.url).origin) {
+            throw new Error("invalid_document_url");
+          }
+          const link = node("a", "Abrir ficheiro ↗");
+          link.className = "driver-doc-link";
+          link.setAttribute("aria-label", `Abrir ${label} numa nova aba`);
+          link.href = href.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          control.replaceChildren(link);
+          link.focus();
+          clearTimeout(expiration);
+          expiration = setTimeout(() => {
+            if (!active()) return;
+            const focused = document.activeElement === link;
+            control.replaceChildren(button);
+            if (focused) button.focus();
+          }, 59_000);
+        } finally {
+          button.disabled = false;
+          button.textContent = "Consultar";
+        }
+      }));
+      button.setAttribute("aria-label", labelFor);
+      control.append(button);
+      item.append(control);
+    }
+    list.append(item);
+  }
+  documents.append(list);
+
+  root.append(overview, documents);
+  if (driver.approval_status === "pending") {
+    const decision = reviewSection("Decisão", "Aprove depois de conferir os dados e os documentos. Para rejeitar, indique o que deve ser corrigido.");
+    decision.classList.add("driver-decision");
+    const ready = driver.training_completed && submittedCount === driverDocuments.length;
+    const rejectPanel = node("div");
+    rejectPanel.id = "driver-reject-panel";
+    rejectPanel.className = "driver-reject-panel";
+    rejectPanel.hidden = true;
+    const reasonLabel = node("label", "Motivo da rejeição");
+    reasonLabel.htmlFor = "driver-reject-reason";
+    const reason = node("textarea");
+    reason.id = reasonLabel.htmlFor;
+    reason.rows = 3;
+    reason.maxLength = 500;
+    reason.placeholder = "Ex.: A fotografia do BI não está legível.";
+    const reasonError = node("p", "Indique o motivo da rejeição.");
+    reasonError.id = "driver-reject-error";
+    reasonError.className = "driver-reject-error";
+    reasonError.setAttribute("role", "status");
+    reasonError.hidden = true;
+    reason.setAttribute("aria-describedby", reasonError.id);
+    const rejectionActions = node("div");
+    rejectionActions.className = "driver-decision-actions";
+    const decide = async (approved) => {
+      const explanation = approved ? "" : reason.value.trim();
+      if (!approved && !explanation) {
+        reason.setAttribute("aria-invalid", "true");
+        reasonError.hidden = false;
+        reason.focus();
+        return;
+      }
+      if (approved && !ready) return;
+      if (!confirm(approved
+        ? "Confirmar aprovação após verificar os documentos?"
+        : "Confirmar rejeição do cadastro?")) return;
+      const request = checked(await client.rpc("admin_review_driver", {
+        p_id: row.id, p_approved: approved, p_reason: explanation || null,
+      }));
+      if (request !== true) throw new Error("changed");
+      if (!active()) return;
+      $("dialog").close();
+      await load();
+      if (authorized) notify(approved ? "Entregador aprovado." : "Candidatura rejeitada.");
+    };
+    const reject = reviewButton("Rejeitar…", "driver-reject-button", () => {
+      rejectPanel.hidden = false;
+      actions.hidden = true;
+      reject.setAttribute("aria-expanded", "true");
+      reason.focus();
+    });
+    reject.setAttribute("aria-controls", rejectPanel.id);
+    reject.setAttribute("aria-expanded", "false");
+    const cancel = reviewButton("Voltar", "secondary", () => {
+      rejectPanel.hidden = true;
+      actions.hidden = false;
+      reasonError.hidden = true;
+      reject.setAttribute("aria-expanded", "false");
+      reason.removeAttribute("aria-invalid");
+      reject.focus();
+    });
+    reason.addEventListener("input", () => {
+      reason.removeAttribute("aria-invalid");
+      reasonError.hidden = true;
+    });
+    rejectionActions.append(cancel,
+      reviewButton("Confirmar rejeição", "danger-action", () => action(() => decide(false))));
+    rejectPanel.append(reasonLabel, reason, reasonError, rejectionActions);
+    const approve = reviewButton("Aprovar entregador", "", () => action(() => decide(true)));
+    approve.disabled = !ready;
+    if (!ready) {
+      const guidance = node("p", "A aprovação fica indisponível até receber os três documentos e concluir as instruções.");
+      guidance.id = "driver-approval-requirements";
+      guidance.className = "driver-review-guidance";
+      approve.setAttribute("aria-describedby", guidance.id);
+      decision.append(guidance);
+    }
+    const actions = node("div");
+    actions.className = "driver-decision-actions";
+    actions.append(reject, approve);
+    decision.append(actions, rejectPanel);
+    root.append(decision);
+  }
+  $("fields").replaceChildren(root);
+}
+
 async function detail(row, view = tab, supportTicket = null) {
   if (!authorized) return;
   if (view === "products" || view === "zones") {
@@ -912,96 +1161,15 @@ async function detail(row, view = tab, supportTicket = null) {
     return;
   }
   if (view === "drivers") {
-    const driver = checked(
-      await client
-        .from("drivers")
-        .select(
-          "id,plate,vehicle,identity_number,approval_status,rejection_reason,training_completed,doc_bi_path,doc_licence_path,doc_vehicle_path",
-        )
-        .eq("id", row.id)
-        .single(),
-    );
-    const profile = checked(
-      await client
-        .from("profiles")
-        .select("name,phone")
-        .eq("id", row.id)
-        .single(),
-    );
-    if (!authorized) return;
-    openDialog(profile.name || "Entregador");
-    detailLine("Telefone", profile.phone);
-    detailLine("BI", driver.identity_number);
-    detailLine("Matrícula", driver.plate);
-    detailLine("Aprovação", display(driver.approval_status, "approval_status"));
-    detailLine("Motivo", driver.rejection_reason);
-    for (const [key, label] of [
-      ["doc_bi_path", "Bilhete de identidade"],
-      ["doc_licence_path", "Carta de condução"],
-      ["doc_vehicle_path", "Documento do veículo"],
-    ]) {
-      if (!driver[key]) {
-        detailLine(label, "Por enviar");
-        continue;
-      }
-      detailButton(`Consultar ${label}`, async () => {
-        const path = driver[key];
-        const bucket = path.includes("/driver-docs/")
-          ? "private-delivery-files"
-          : "driver-docs";
-        const result = checked(
-          await client.storage.from(bucket).createSignedUrl(path, 60),
-        );
-        if (!authorized || !$("dialog").open) return;
-        const link = node("a", `Abrir ${label} (válido durante 60 segundos)`);
-        link.href = result.signedUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        $("fields").append(node("p"));
-        $("fields").append(link);
-      });
-    }
-    if (driver.approval_status === "pending") {
-      field("reason", "Motivo da rejeição", "").required = false;
-      const decide = async (status) => {
-        const reason = $("editor").elements.reason.value.trim();
-        if (status === "rejected" && !reason) {
-          notify("Indique o motivo da rejeição.");
-          return;
-        }
-        if (
-          status === "approved" &&
-          (!driver.training_completed ||
-            !driver.doc_bi_path ||
-            !driver.doc_licence_path ||
-            !driver.doc_vehicle_path)
-        ) {
-          notify(
-            "O cadastro precisa dos documentos e das instruções concluídas.",
-          );
-          return;
-        }
-        if (
-          !confirm(
-            status === "approved"
-              ? "Confirmar aprovação após verificar os documentos?"
-              : "Confirmar rejeição do cadastro?",
-          )
-        )
-          return;
-        const result = await client.rpc("admin_review_driver", {
-          p_id: row.id,
-          p_approved: status === "approved",
-          p_reason: reason || null,
-        });
-        if (checked(result) !== true) throw new Error("changed");
-        $("dialog").close();
-        await load();
-        notify("Decisão guardada.");
-      };
-      detailButton("Aprovar", () => decide("approved"));
-      detailButton("Rejeitar", () => decide("rejected"), "danger-action");
-    }
+    const authorization = authorizationVersion;
+    const [driver, profile] = await Promise.all([
+      client.from("drivers")
+        .select("id,plate,vehicle,identity_number,approval_status,rejection_reason,training_completed,doc_bi_path,doc_licence_path,doc_vehicle_path")
+        .eq("id", row.id).single().then(checked),
+      client.from("profiles").select("name,phone").eq("id", row.id).single().then(checked),
+    ]);
+    if (!authorized || authorization !== authorizationVersion) return;
+    renderDriverReview(row, driver, profile);
   } else if (view === "profiles") {
     const detail = checked(await client.rpc("admin_account_detail", {p_user_id: row.id}));
     if (!authorized) return;

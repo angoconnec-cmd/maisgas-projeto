@@ -71,7 +71,12 @@
             <div class="table-wrap"><table><thead><tr><th scope="col">Pedido</th><th scope="col">Estado</th><th scope="col">Zona</th><th scope="col">Itens</th><th scope="col">Horário</th><th scope="col">Acções</th></tr></thead><tbody id="recent"></tbody></table></div>
           </section>
         </div>
-        <section id="records" hidden>
+        <section id="records" aria-labelledby="title" hidden>
+          <div id="drivers-intro" class="drivers-intro" hidden>
+            <span class="eyebrow">Equipa de entregas</span>
+            <h2>Candidaturas de entregadores</h2>
+            <p>Abra a ficha para consultar os documentos, conferir os dados e registar a decisão.</p>
+          </div>
           <div class="toolbar">
             <form id="search-form">
               <input
@@ -84,11 +89,11 @@
             ><button id="create" hidden>Novo</button
             ><button id="export" class="secondary">Exportar esta página</button>
           </div>
-          <p id="count"></p>
+          <p id="count" role="status"></p>
           <div class="table-wrap">
-            <table>
-              <thead id="thead"></thead>
-              <tbody id="tbody"></tbody>
+            <table role="table">
+              <thead id="thead" role="rowgroup"></thead>
+              <tbody id="tbody" role="rowgroup"></tbody>
             </table>
           </div>
           <div class="pagination">
@@ -124,7 +129,10 @@
     <dialog id="dialog" aria-labelledby="dialog-title">
       <form id="editor">
         <header>
-          <h2 id="dialog-title"></h2>
+          <div class="dialog-heading">
+            <span id="dialog-kicker" class="eyebrow" hidden>Revisão de candidatura</span>
+            <h2 id="dialog-title"></h2>
+          </div>
           <button type="button" id="close" class="secondary">Fechar</button>
         </header>
         <p id="dialog-message" role="status" aria-live="polite" hidden></p>
