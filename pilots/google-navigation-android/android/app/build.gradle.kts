@@ -56,7 +56,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
-    sourceSets.getByName("main").assets.srcDir(extractGoogleNotices.map { googleAssets.get().asFile })
+    sourceSets.getByName("main").assets.srcDir(googleAssets.get().asFile)
     buildTypes {
         release {
             proguardFiles("proguard-rules.pro")
@@ -71,6 +71,9 @@ kotlin {
 }
 
 tasks.named("preBuild").configure { dependsOn(extractGoogleNotices) }
+tasks.matching { it.name.matches(Regex("merge.*Assets")) }.configureEach {
+    dependsOn(extractGoogleNotices)
+}
 
 dependencies {
     add(navNotices.name, "com.google.android.libraries.navigation:navigation:8.1.0@aar")
