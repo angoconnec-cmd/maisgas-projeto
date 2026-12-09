@@ -11,11 +11,15 @@ class SupportScreen extends StatefulWidget {
     super.key,
     this.orderId,
     this.initialCategory,
+    this.isDriver = false,
+    this.initialTicketId,
     this.repository,
   });
 
   final String? orderId;
   final String? initialCategory;
+  final bool isDriver;
+  final String? initialTicketId;
   final SupportRepository? repository;
 
   @override
@@ -45,14 +49,18 @@ class _SupportScreenState extends State<SupportScreen> {
     super.initState();
     _viewer = _repo.viewerId;
     _category = _validatedCategory(widget.initialCategory);
-    _creating = widget.initialCategory != null && _viewer != null;
+    if (_viewer != null) _ticketId = widget.initialTicketId;
+    _creating =
+        widget.initialCategory != null && _viewer != null && _ticketId == null;
     _session = _repo.viewerChanges.listen((_) => _syncSession());
     if (_viewer != null && !_creating) _refresh();
   }
 
   String _validatedCategory(String? value) {
     if (!supportCategories.containsKey(value) ||
-        (value == 'change_driver' && widget.orderId == null)) {
+        (widget.isDriver && value == 'no_show') ||
+        (value == 'change_driver' &&
+            (widget.orderId == null || widget.isDriver))) {
       return 'complaint';
     }
     return value!;
@@ -396,7 +404,9 @@ class _SupportScreenState extends State<SupportScreen> {
             decoration: const InputDecoration(labelText: 'Assunto'),
             items: [
               for (final entry in supportCategories.entries)
-                if (entry.key != 'change_driver' || widget.orderId != null)
+                if ((!widget.isDriver || entry.key != 'no_show') &&
+                    (entry.key != 'change_driver' ||
+                        (widget.orderId != null && !widget.isDriver)))
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
             ],
             onChanged: _sending
@@ -412,7 +422,7 @@ class _SupportScreenState extends State<SupportScreen> {
                 'A equipa vai analisar o pedido. O entregador não muda automaticamente.',
               ),
             ),
-          if (widget.orderId == null)
+          if (widget.orderId == null && !widget.isDriver)
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(

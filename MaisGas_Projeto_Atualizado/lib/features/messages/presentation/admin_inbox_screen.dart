@@ -46,7 +46,7 @@ class AdminInboxMessage {
 
 const _pageSize = 30;
 
-Future<List<AdminInboxMessage>> _fetchMessages(
+Future<List<AdminInboxMessage>> fetchMyAdminMessages(
   AdminInboxMessage? cursor,
 ) async {
   final data = await Supabase.instance.client.rpc(
@@ -83,7 +83,7 @@ Stream<String?> _watchInboxUser() async* {
 class AdminInboxScreen extends StatefulWidget {
   const AdminInboxScreen({
     super.key,
-    this.fetch = _fetchMessages,
+    this.fetch = fetchMyAdminMessages,
     this.markRead = _markMessageRead,
     this.watchUser = _watchInboxUser,
   });

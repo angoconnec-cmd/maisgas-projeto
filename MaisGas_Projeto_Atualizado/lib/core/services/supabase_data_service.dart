@@ -148,20 +148,22 @@ class SupabaseDataService {
 
   Future<bool> heartbeatDriver() => _client.rpc<bool>('heartbeat_driver');
 
-  Future<bool> publishDriverPresence({required double latitude, required double longitude}) =>
-      _client.rpc<bool>('publish_driver_presence', params: {
-        'p_latitude': latitude,
-        'p_longitude': longitude,
-      });
+  Future<bool> publishDriverPresence({
+    required double latitude,
+    required double longitude,
+  }) => _client.rpc<bool>(
+    'publish_driver_presence',
+    params: {'p_latitude': latitude, 'p_longitude': longitude},
+  );
 
   Future<List<Map<String, dynamic>>> fetchOnlineDrivers({
     required double latitude,
     required double longitude,
   }) async {
-    final rows = await _client.rpc<List<dynamic>>('list_online_drivers', params: {
-      'p_latitude': latitude,
-      'p_longitude': longitude,
-    });
+    final rows = await _client.rpc<List<dynamic>>(
+      'list_online_drivers',
+      params: {'p_latitude': latitude, 'p_longitude': longitude},
+    );
     return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 
@@ -246,10 +248,26 @@ class SupabaseDataService {
     if (user == null) return [];
     return _client
         .from('orders')
-        .select('id,quantity,total,status,address,products(name,size)')
+        .select(
+          'id,quantity,total,status,address,payment_method,products(name,size)',
+        )
         .eq('driver_id', user.id)
         .inFilter('status', ['accepted', 'buying', 'on_the_way'])
         .order('created_at');
+  }
+
+  Future<List<Map<String, dynamic>>> fetchDriverHistory() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return [];
+    return _client
+        .from('orders')
+        .select(
+          'id,quantity,total,status,payment_method,created_at,accepted_at,delivered_at,products(name)',
+        )
+        .eq('driver_id', user.id)
+        .inFilter('status', ['delivered', 'cancelled', 'out_of_stock'])
+        .order('created_at', ascending: false)
+        .limit(50);
   }
 
   Future<List<Map<String, dynamic>>> fetchOffers(String zoneId) async {

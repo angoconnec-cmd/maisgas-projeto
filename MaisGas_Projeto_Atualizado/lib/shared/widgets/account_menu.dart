@@ -211,7 +211,9 @@ class AccountHelpScreen extends StatelessWidget {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => const SupportScreen()),
+              MaterialPageRoute<void>(
+                builder: (_) => SupportScreen(isDriver: isDriver),
+              ),
             ),
           ),
         ),
