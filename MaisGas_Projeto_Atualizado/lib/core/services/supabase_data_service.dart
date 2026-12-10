@@ -146,6 +146,11 @@ class SupabaseDataService {
     return rows.map(DeliveryZone.fromMap).toList();
   }
 
+  Future<bool> hasOnlineDriversInZone(String zoneId) => _client.rpc<bool>(
+    'has_online_drivers_in_zone',
+    params: {'p_zone_id': zoneId},
+  );
+
   Future<bool> heartbeatDriver() => _client.rpc<bool>('heartbeat_driver');
 
   Future<bool> publishDriverPresence({

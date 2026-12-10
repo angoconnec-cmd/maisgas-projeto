@@ -28,6 +28,20 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   late Stream<List<Map<String, dynamic>>> _orders = _service
       .watchCustomerOrders();
   DeliverySelection? _delivery;
+  Future<bool>? _zonePresence;
+
+  void _setDelivery(DeliverySelection? selection) {
+    setState(() {
+      _delivery = selection;
+      _refreshPresence();
+    });
+  }
+
+  void _refreshPresence() {
+    final id = _delivery?.zone.id;
+    _zonePresence = id == null ? null : _service.hasOnlineDriversInZone(id);
+  }
+
   bool _openingCheckout = false;
   late Future<bool> _profileReady = ContactProfileService.instance.isComplete();
 
@@ -44,7 +58,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const AddressesScreen()),
     );
-    if (mounted) setState(() => _delivery = null);
+    if (mounted) _setDelivery(null);
   }
 
   Future<DeliverySelection?> _chooseAddress() async {
@@ -57,7 +71,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         ),
       ),
     );
-    if (mounted && selection != null) setState(() => _delivery = selection);
+    if (mounted && selection != null) _setDelivery(selection);
     return selection;
   }
 
@@ -105,6 +119,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           _products = _service.fetchProducts();
           _profileReady = ContactProfileService.instance.isComplete();
           _orders = _service.watchCustomerOrders();
+          _refreshPresence();
         });
         try {
           await _products;
@@ -151,6 +166,35 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               onTap: _chooseAddress,
             ),
           ),
+          if (_zonePresence != null)
+            FutureBuilder<bool>(
+              key: ValueKey(_delivery?.zone.id),
+              future: _zonePresence,
+              builder: (context, snapshot) {
+                final label = snapshot.connectionState != ConnectionState.done
+                    ? 'A verificar disponibilidade…'
+                    : snapshot.hasError
+                    ? 'Não foi possível verificar a disponibilidade agora.'
+                    : snapshot.data == true
+                    ? 'Há entregadores online na tua zona.'
+                    : 'De momento não há entregadores online na tua zona.';
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.delivery_dining_outlined, size: 19),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           StreamBuilder(
             stream: _orders,
             builder: (context, snapshot) {
