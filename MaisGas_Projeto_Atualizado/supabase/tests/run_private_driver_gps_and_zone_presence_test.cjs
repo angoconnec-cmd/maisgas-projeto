@@ -50,7 +50,7 @@ const { PGlite } = require('@electric-sql/pglite');
       insert into public.orders values ('order','driver','buyer','accepted');
       insert into public.driver_locations values ('order','driver',-15,12);
     `);
-    await db.exec(fs.readFileSync(path.join(__dirname, '../migrations/20261210120518_private_driver_gps_and_zone_presence.sql'), 'utf8'));
+    await db.exec(fs.readFileSync(path.join(__dirname, '../migrations/20261210120611_private_driver_gps_and_zone_presence.sql'), 'utf8'));
     await actor('', 'anon');
     await assert.rejects(online(), {code:'42501'});
     await actor('buyer');
