@@ -27,7 +27,10 @@ Deno.serve(async request => {
   if (request.method !== "POST" || !secret || !/^[a-f0-9]{64}$/.test(secret))
     return new Response(null,{status:403});
   try {
-    const {id} = await request.json();
+    const {id, validateOnly} = await request.json();
+    const probe = validateOnly === true;
+    if (probe && id !== "00000000-0000-0000-0000-000000000000")
+      return new Response(null,{status:400});
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const claim = await fetch(Deno.env.get("SUPABASE_URL")+"/rest/v1/rpc/claim_gas_push", {
       method:"POST",headers:{apikey:serviceKey,Authorization:"Bearer "+serviceKey,"Content-Type":"application/json"},
@@ -35,12 +38,21 @@ Deno.serve(async request => {
     });
     if (!claim.ok) return new Response(null,{status:403});
     const rows: {kind:string;token:string}[] = await claim.json();
-    if (!rows.length) return new Response(null,{status:204});
+    if (!probe && !rows.length) return new Response(null,{status:204});
     const config = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON");
     if (!config) return new Response("Firebase por configurar",{status:503});
     const account = JSON.parse(config);
     const access = await authorize(account);
     const endpoint = "https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(account.project_id)+"/messages:send";
+    if (probe) {
+      if (account.project_id !== "maisgas-440d8") return new Response("project mismatch",{status:409});
+      const result = await fetch(endpoint, {method:"POST",
+        headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},
+        body:JSON.stringify({validate_only:true,message:{topic:"gas-config-check",data:{check:"1"}}}),
+      });
+      await result.body?.cancel();
+      return Response.json({validated:result.ok,fcmStatus:result.status},{status:result.ok?200:502});
+    }
     let failed = 0;
     for (let i=0;i<rows.length;i+=10) {
       await Promise.all(rows.slice(i,i+10).map(async ({kind,token})=>{
