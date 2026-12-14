@@ -1274,7 +1274,7 @@ function renderDriverReview(row, driver, profile) {
   }
 
   const submittedCount = driverDocuments.filter(([key]) => driver[key]).length;
-  const documents = reviewSection("Documentos", `${submittedCount} de ${driverDocuments.length} enviados. Abra cada ficheiro para conferir a legibilidade e os dados.`);
+  const documents = reviewSection("Documentos", `${submittedCount} de ${driverDocuments.length} enviados. Os ficheiros originais são descarregados, não abertos no painel. Verifique-os com o antivírus do computador antes de abrir.`);
   const list = node("ul");
   list.className = "driver-document-list";
   for (const [key, label, abbreviation] of driverDocuments) {
@@ -1298,18 +1298,18 @@ function renderDriverReview(row, driver, profile) {
         button.textContent = "A preparar…";
         try {
           const authorization = authorizationVersion;
-          const result = checked(await client.storage.from(bucket).createSignedUrl(resource, 60));
+          const result = checked(await client.storage.from(bucket).createSignedUrl(resource, 60, { download: true }));
           if (!active() || authorization !== authorizationVersion) return;
           const href = new URL(result.signedUrl);
-          if (!["https:", "http:"].includes(href.protocol) || href.origin !== new URL(config.url).origin) {
+          if (!["https:", "http:"].includes(href.protocol) || href.origin !== new URL(config.url).origin || !href.searchParams.has("download")) {
             throw new Error("invalid_document_url");
           }
-          const link = node("a", "Abrir ficheiro ↗");
+          const link = node("a", "Descarregar ficheiro");
           link.className = "driver-doc-link";
-          link.setAttribute("aria-label", `Abrir ${label} numa nova aba`);
+          link.setAttribute("aria-label", `Descarregar ${label}`);
+          link.setAttribute("download", "");
           link.href = href.href;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
+          link.rel = "noreferrer";
           control.replaceChildren(link);
           link.focus();
           clearTimeout(expiration);
