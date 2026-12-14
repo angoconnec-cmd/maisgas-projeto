@@ -23,7 +23,8 @@ if (signingPropertiesFile.isFile) {
 
 android {
     namespace = "ao.maisgas.mais_gas"
-    compileSdk = flutter.compileSdkVersion
+    // Required by flutter_local_notifications 23 and AndroidX Core 1.19.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
