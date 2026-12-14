@@ -1274,8 +1274,12 @@ function renderDriverReview(row, driver, profile) {
   }
 
   const submittedCount = driverDocuments.filter(([key]) => driver[key]).length;
-  const documents = reviewSection("Documentos", `${submittedCount} de ${driverDocuments.length} enviados. Os documentos recebidos ficam em quarentena. A pré-visualização ainda não está disponível. Não aprove com base apenas no estado de envio.`);
+  const documents = reviewSection("Documentos", `${submittedCount} de ${driverDocuments.length} enviados. Os originais ficam em quarentena. Quando estiver pronta, só aparece a pré-visualização recriada.`);
   const list = node("ul");
+  const pageControls = new Map();
+  const documentKinds = {doc_bi_path:"bi", doc_licence_path:"licence", doc_vehicle_path:"vehicle"};
+  let approvalAvailable = false;
+  let approve;
   list.className = "driver-document-list";
   for (const [key, label, abbreviation] of driverDocuments) {
     const item = node("li");
@@ -1286,6 +1290,13 @@ function renderDriverReview(row, driver, profile) {
     meta.className = "driver-doc-meta";
     meta.append(node("strong", label), node("small", driver[key] ? "Recebido" : "Por enviar"));
     item.append(icon, meta);
+    if (driver[key] && documentKinds[key]) {
+      const control = node("div", "Pré-visualização pendente");
+      control.className = "driver-doc-control";
+      control.setAttribute("aria-live", "polite");
+      pageControls.set(documentKinds[key], control);
+      item.append(control);
+    }
     list.append(item);
   }
   documents.append(list);
@@ -1294,8 +1305,7 @@ function renderDriverReview(row, driver, profile) {
   if (driver.approval_status === "pending") {
     const decision = reviewSection("Decisão", "Aprove depois de conferir os dados e os documentos. Para rejeitar, indique o que deve ser corrigido.");
     decision.classList.add("driver-decision");
-    // Aprovação fica em pausa neste painel até haver cópias verificadas.
-    const ready = false;
+    const readyForReview = driver.training_completed && submittedCount === driverDocuments.length;
     const rejectPanel = node("div");
     rejectPanel.id = "driver-reject-panel";
     rejectPanel.className = "driver-reject-panel";
@@ -1323,7 +1333,7 @@ function renderDriverReview(row, driver, profile) {
         reason.focus();
         return;
       }
-      if (approved && !ready) return;
+      if (approved && (!readyForReview || !approvalAvailable)) return;
       if (!confirm(approved
         ? "Confirmar aprovação após verificar os documentos?"
         : "Confirmar rejeição do cadastro?")) return;
@@ -1359,9 +1369,9 @@ function renderDriverReview(row, driver, profile) {
     rejectionActions.append(cancel,
       reviewButton("Confirmar rejeição", "danger-action", () => action(() => decide(false))));
     rejectPanel.append(reasonLabel, reason, reasonError, rejectionActions);
-    const approve = reviewButton("Aprovar entregador", "", () => action(() => decide(true)));
-    approve.disabled = !ready;
-    if (!ready) {
+    approve = reviewButton("Aprovar entregador", "", () => action(() => decide(true)));
+    approve.disabled = true;
+    {
       const guidance = node("p", "A aprovação fica em pausa enquanto as pré-visualizações dos documentos não estiverem disponíveis.");
       guidance.id = "driver-approval-requirements";
       guidance.className = "driver-review-guidance";
@@ -1375,6 +1385,50 @@ function renderDriverReview(row, driver, profile) {
     root.append(decision);
   }
   $("fields").replaceChildren(root);
+  const authorization = authorizationVersion;
+  const stillActive = () => active() && authorization === authorizationVersion;
+  if (pageControls.size) void (async () => {
+    try {
+      const prepared = checked(await client.rpc("admin_driver_document_previews", {p_driver_id:driver.id || row.id}));
+      if (!stillActive()) return;
+      const ready = new Set();
+      for (const entry of (Array.isArray(prepared) ? prepared : [])) {
+        const control = pageControls.get(entry.document_kind);
+        if (!control || !Array.isArray(entry.page_paths) || !entry.page_paths.length || entry.page_paths.length > 8) continue;
+        if (entry.page_paths.some(path => typeof path !== "string" || !path.endsWith(".png"))) continue;
+        ready.add(entry.document_kind);
+        const openPages = reviewButton("Ver pré-visualização", "secondary", () => action(async () => {
+          if (!stillActive()) return;
+          const pages = [];
+          for (const path of entry.page_paths) {
+            const signed = checked(await client.storage.from("driver-document-previews").createSignedUrl(path, 45));
+            if (!stillActive()) return;
+            const href = new URL(signed.signedUrl);
+            if (href.protocol !== "https:" || href.origin !== new URL(config.url).origin ||
+                !href.pathname.startsWith("/storage/v1/object/sign/driver-document-previews/")) throw new Error("invalid_preview");
+            const image = node("img");
+            image.alt = `Pré-visualização, página ${pages.length+1}`;
+            image.style.maxWidth = "100%";
+            image.referrerPolicy = "no-referrer";
+            image.src = href.href;
+            pages.push(image);
+          }
+          const close = reviewButton("Fechar pré-visualização", "secondary", () => control.replaceChildren(openPages));
+          control.replaceChildren(close,...pages);
+          close.focus();
+        }));
+        control.replaceChildren(openPages);
+      }
+      approvalAvailable = ready.size === driverDocuments.length;
+      if (approve && driver.training_completed && submittedCount === driverDocuments.length && approvalAvailable) {
+        approve.disabled = false;
+        const note = root.querySelector("#driver-approval-requirements");
+        if (note) note.textContent = "Confirme a legibilidade e os dados em cada pré-visualização antes de aprovar.";
+      }
+    } catch {
+      if (stillActive()) for (const control of pageControls.values()) control.textContent = "Pré-visualização indisponível";
+    }
+  })();
 }
 
 async function orderNames(order, row) {
