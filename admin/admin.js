@@ -382,7 +382,7 @@ async function authenticate() {
     hideApp();
     return;
   }
-  const permitted = await client.rpc("admin_panel_allowed");
+  const permitted = await client.rpc("admin_membership");
   if (version !== authorizationVersion) return;
   if (permitted.error || permitted.data !== true) {
     await client.auth.signOut({ scope: "local" });
@@ -395,6 +395,8 @@ async function authenticate() {
     await showMfa();
     return;
   }
+  if (version !== authorizationVersion || checked(await client.rpc('admin_panel_allowed')) !== true) return;
+  if (version !== authorizationVersion) return;
   $('mfa').hidden = true;
   $('mfa-code').value = '';
   $('mfa-qr').removeAttribute('src');

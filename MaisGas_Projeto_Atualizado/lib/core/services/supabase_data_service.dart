@@ -267,7 +267,7 @@ class SupabaseDataService {
     return _client
         .from('orders')
         .select(
-          'id,quantity,total,status,payment_method,created_at,accepted_at,delivered_at,products(name)',
+          'id,quantity,total,delivery_fee,status,payment_method,created_at,accepted_at,delivered_at,products(name)',
         )
         .eq('driver_id', user.id)
         .inFilter('status', ['delivered', 'cancelled', 'out_of_stock'])
