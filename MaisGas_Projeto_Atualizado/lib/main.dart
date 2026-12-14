@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/supabase_config.dart';
+import 'core/services/push_service.dart';
 import 'core/services/google_auth_service.dart';
 import 'core/services/supabase_auth_service.dart';
 import 'core/theme/app_theme.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
   }
 
   runApp(const MaisGasApp());
+  unawaited(PushService.start());
 }
 
 /// Aplicação principal do +Gás (Namibe, Angola).
