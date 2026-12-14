@@ -1754,12 +1754,11 @@ $("export").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+let factorId = null;
 action(async () => {
   const session = checked(await client.auth.getSession());
   if (session.session) await authenticate();
 });
-
-let factorId = null;
 async function showMfa() {
   authorized = false;
   $('app').hidden = true;

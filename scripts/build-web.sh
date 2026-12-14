@@ -41,4 +41,3 @@ cd MaisGas_Projeto_Atualizado
 flutter pub get
 flutter build web --release --no-wasm-dry-run "${preview_args[@]}"
 install -D web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
-
