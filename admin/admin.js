@@ -349,6 +349,7 @@ async function action(callback) {
   }
 }
 function hideApp() {
+  operations.clear();
   $('mfa').hidden = true;
   $('mfa-qr').removeAttribute('src');
   $('mfa-code').value = '';
@@ -483,6 +484,7 @@ function selectTab(next, filters = {}, invoke = true) {
     else button.removeAttribute("aria-current");
   });
   $("overview").hidden = tab !== "overview";
+  if (tab !== "overview") operations.clear();
   $("records").hidden = tab === "overview" || tab === "support";
   $("records").dataset.view = tab;
   $("drivers-intro").hidden = tab !== "drivers";
@@ -875,7 +877,7 @@ async function load() {
   if (!authorized) return;
   const version = ++generation;
   $("message").hidden = true;
-  if (tab === "overview") await showOverview(version);
+  if (tab === "overview") { operations.update(); await showOverview(version); }
   else if (tab === "support") await showSupport(version);
   else await showRecords(version);
   if (version === generation && authorized) $("updated").textContent = `Actualizado: ${formatTime(Date.now())} (Angola)`;

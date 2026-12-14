@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" />
     <title>+Gás · Administração</title>
+    <link rel="stylesheet" href="vendor/leaflet.css" />
+    <script defer src="vendor/leaflet.js"></script>
+    <script defer src="analytics.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script defer src="vendor/supabase.js"></script>
     <script defer src="config.js"></script>
@@ -97,14 +100,28 @@
           </div>
         </header>
         <div id="overview" class="overview">
-          <section aria-labelledby="attention-title">
-            <h2 id="attention-title">Precisa de atenção</h2>
-            <div id="attention" class="metrics"></div>
-          </section>
           <section aria-labelledby="operation-title">
             <h2 id="operation-title">Operação de hoje</h2>
             <p class="section-note">Indicadores do dia, na hora de Angola.</p>
             <div id="metrics" class="metrics today"></div>
+          </section>
+          <div class="insights">
+            <section class="sheet">
+              <div class="sheet-head"><h2>Vendas e taxas</h2>
+                <select id="days" aria-label="Período de vendas"><option value="7">7 dias</option><option value="30">30 dias</option></select>
+              </div>
+              <div id="sales"></div>
+              <p class="fine">Pedidos entregues na hora de Angola. Os totais incluem taxas e não confirmam recebimentos.</p>
+            </section>
+            <section class="sheet">
+              <div class="sheet-head"><h2>Entregadores em rota</h2><button class="secondary" id="center-map">Centrar</button></div>
+              <div id="fleet" aria-label="Mapa de entregas em curso"></div>
+              <p class="fine" id="fleet-info"></p>
+            </section>
+          </div>
+          <section aria-labelledby="attention-title">
+            <h2 id="attention-title">Precisa de atenção</h2>
+            <div id="attention" class="metrics"></div>
           </section>
           <section aria-labelledby="recent-title">
             <div class="section-heading"><h2 id="recent-title">Pedidos recentes</h2><button id="all-orders" type="button" class="secondary">Ver todos os pedidos</button></div>
