@@ -33,7 +33,17 @@
         <button type="submit">Entrar</button>
       </form>
     </section>
-    <div id="app" hidden>
+    <section id="mfa" class="login" hidden>
+<form id="mfa-form" class="login-card">
+<div class="brand">+Gás<span>Verificação em dois passos</span></div>
+<p id="mfa-help">Introduza o código da sua aplicação autenticadora.</p>
+<img id="mfa-qr" alt="Código QR para configurar o autenticador" hidden width="240" height="240">
+<button id="mfa-enroll" type="button" hidden>Configurar autenticador</button>
+<label>Código de 6 dígitos<input id="mfa-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+<button type="submit">Verificar e entrar</button>
+<button id="mfa-logout" type="button" class="secondary">Sair</button>
+</form></section>
+<div id="app" hidden>
       <aside>
         <div class="brand">+Gás<span>Administração</span></div>
         <nav aria-label="Gestão">
