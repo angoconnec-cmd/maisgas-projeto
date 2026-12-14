@@ -703,3 +703,33 @@ main > header > div:first-child { min-width: 0; }
   .admin-header-actions #refresh { padding: .65rem .7rem; }
   .admin-header-actions { gap: .36rem; }
 }
+
+/* Visão operacional */
+:root {background:#f5f6f8; --ink:#20232a; --line:#e3e6eb; --muted:#636976}
+aside .brand {color:#ed590f}
+nav button.selected {background:#fff0e6;color:#b53b00}
+.overview {gap:22px}
+.overview h2 {font-size:18px;letter-spacing:-.45px}
+.overview .metric,.sheet {background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 3px 10px #23243405}
+.overview .metric {padding:18px;gap:6px}
+.overview .metric strong {font-size:28px}
+.overview .metric-warning strong {color:#ae5600}
+.overview .metric-danger strong {color:#b72918}
+.overview .metric button {padding:7px 0;border:none;color:#ac410e;white-space:normal}
+.insights {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+.sheet {padding:20px;min-width:0}
+.sheet-head,.figures {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.sheet-head h2 {margin:0}
+.sheet-head :is(select,button) {font-size:13px;padding:8px 10px}
+.figures strong {display:block;font-size:17px;margin-top:5px;font-variant-numeric:tabular-nums}
+.figures small,.fine {color:var(--muted);font-size:12px}
+.fine {margin:12px 0 0}
+#fleet {height:260px;isolation:isolate;border-radius:12px;background:#e4edf1}
+.bars {height:145px;margin:20px 0 30px;display:flex;gap:3px;background:repeating-linear-gradient(to bottom,#eceef2 0 1px,transparent 1px 25%);border-bottom:1px solid var(--line)}
+.bars button {flex:1;min-width:0;position:relative;display:flex;align-items:end;justify-content:center;background:transparent;padding:0}
+.bars button span {width:75%;max-width:36px;min-height:2px;border-radius:6px 6px 0 0;background:#ffbf98}
+.bars button.chosen span {background:#f46016}
+.bars small {position:absolute;top:104%;font-size:11px;color:#646b77}
+.readout {font-size:13px;background:#fff4eb;color:#893506;padding:9px;border-radius:8px}
+@media(max-width:1120px){.insights{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:550px){.sheet{padding:14px}.figures strong{font-size:15px}.bars{gap:1px}#fleet{height:230px}}
