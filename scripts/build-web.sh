@@ -41,14 +41,3 @@ cd MaisGas_Projeto_Atualizado
 flutter pub get
 flutter build web --release --no-wasm-dry-run "${preview_args[@]}"
 install -D web/.well-known/assetlinks.json build/web/.well-known/assetlinks.json
-
-if (( ${#preview_args[@]} )); then
-  node --input-type=commonjs <<'NODE'
-const { writeFileSync } = require('node:fs');
-const config = {
-  url: new URL(process.env.MAISGAS_STAGING_SUPABASE_URL).origin,
-  publishableKey: process.env.MAISGAS_STAGING_SUPABASE_PUBLISHABLE_KEY,
-};
-writeFileSync('build/web/admin/config.js', `window.MAISGAS_ADMIN_CONFIG = ${JSON.stringify(config)};\n`);
-NODE
-fi

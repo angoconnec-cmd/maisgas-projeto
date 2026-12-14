@@ -171,9 +171,9 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     _activeId = id;
   });
 
-  void _open(Widget page) => Navigator.of(
-    context,
-  ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
+  void _open(Widget page) =>
+      Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
 
   Future<bool> _deliver(Map<String, dynamic> order) async {
     final delivered = await Navigator.of(context).push<bool>(
@@ -346,8 +346,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                           ? _Tile(
                               icon: Icons.cloud_off_outlined,
                               title: 'Não foi possível carregar',
-                              description:
-                                  'Verifique a ligação à internet e tente novamente.',
+                              description: 'Verifique a ligação à internet e tente novamente.',
                               action: 'Tentar novamente',
                               onTap: _refresh,
                             )
@@ -356,8 +355,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                           : _Tile(
                               icon: Icons.verified_user_outlined,
                               title: 'Verificação do entregador',
-                              description:
-                                  'É necessária uma conta de entregador aprovada para receber pedidos.',
+                              description: 'É necessária uma conta de entregador aprovada para receber pedidos.',
                               action: 'Verificar estado',
                               onTap: _refresh,
                             ),
@@ -394,10 +392,8 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                                         : [
                                             _Tile(
                                               icon: Icons.info_outline,
-                                              title:
-                                                  'A entrega já não está atribuída',
-                                              description:
-                                                  'Pode ter sido concluída, cancelada ou devolvida à lista.',
+                                              title: 'A entrega já não está atribuída',
+                                              description: 'Pode ter sido concluída, cancelada ou devolvida à lista.',
                                               action: 'Ver pedidos',
                                               onTap: () => _select(1),
                                             ),
@@ -769,8 +765,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
       _Tile(
         icon: Icons.support_agent_outlined,
         title: 'Problema com esta entrega?',
-        description:
-            'Fale com a equipa se houver atraso, avaria ou se não encontrar o cliente.',
+        description: 'Fale com a equipa se houver atraso, avaria ou se não encontrar o cliente.',
         action: 'Pedir ajuda',
         onTap: () => _open(
           SupportScreen(orderId: id, initialCategory: 'other', isDriver: true),
@@ -801,63 +796,106 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
             title: 'Sem entregas no histórico',
             description: 'As entregas concluídas ou canceladas aparecem aqui.',
           );
+        final completed = s.data!.where(
+          (order) => order['status'] == 'delivered',
+        );
+        final fees = completed
+            .map((order) => order['delivery_fee'])
+            .whereType<num>();
+        final knownFees = fees.length == completed.length;
+        final gross = fees.fold<num>(0, (sum, fee) => sum + fee);
+        final summary = _Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Ganhos e estatísticas',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                'Entregues: ${completed.length} de ${s.data!.length} pedidos encerrados',
+              ),
+              Text(
+                'Cancelados: ${s.data!.where((o) => o['status'] == 'cancelled').length}',
+              ),
+              Text(
+                'Sem stock: ${s.data!.where((o) => o['status'] == 'out_of_stock').length}',
+              ),
+              Text(
+                knownFees
+                    ? 'Taxas brutas de entrega: ${_value(gross)}'
+                    : 'Total de taxas indisponível',
+              ),
+              const Text(
+                'Considera apenas as entregas concluídas nesta lista. O valor líquido e o pagamento dependem do acerto de contas.',
+              ),
+            ],
+          ),
+        );
         return Column(
-          children: s.data!
-              .map(
-                (o) => Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: _Tile(
-                    icon: o['status'] == 'delivered'
-                        ? Icons.check_circle_outline
-                        : Icons.info_outline,
-                    title: _product(o),
-                    description:
-                        '${orderStatusLabel(o['status'] as String)} · ${_date(o['delivered_at'] ?? o['created_at'])}',
-                    action: 'Ver detalhes',
-                    onTap: () => _open(
-                      Scaffold(
-                        appBar: AppBar(title: const Text('Detalhe da entrega')),
-                        body: ListView(
-                          padding: const EdgeInsets.all(18),
-                          children: [
-                            _Heading(
-                              _product(o),
-                              'Pedido #${_ref(o['id'])} · ${orderStatusLabel(o['status'] as String)}',
-                            ),
-                            _Panel(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(
-                                    'Total do pedido: ${_value(o['total'])}',
-                                  ),
-                                  Text(
-                                    'Pagamento: ${_payment(o['payment_method'])}',
-                                  ),
-                                  const Divider(),
-                                  for (final (label, field) in [
-                                    ('Criado', 'created_at'),
-                                    ('Aceite', 'accepted_at'),
-                                    ('Entregue', 'delivered_at'),
-                                  ])
-                                    if (o[field] != null)
-                                      ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        leading: const Icon(Icons.schedule),
-                                        title: Text(label),
-                                        subtitle: Text(_date(o[field])),
-                                      ),
-                                ],
+          children: [
+            summary,
+            const SizedBox(height: 12),
+            ...s.data!
+                .map(
+                  (o) => Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: _Tile(
+                      icon: o['status'] == 'delivered'
+                          ? Icons.check_circle_outline
+                          : Icons.info_outline,
+                      title: _product(o),
+                      description:
+                          '${orderStatusLabel(o['status'] as String)} · ${_date(o['delivered_at'] ?? o['created_at'])}',
+                      action: 'Ver detalhes',
+                      onTap: () => _open(
+                        Scaffold(
+                          appBar: AppBar(
+                            title: const Text('Detalhe da entrega'),
+                          ),
+                          body: ListView(
+                            padding: const EdgeInsets.all(18),
+                            children: [
+                              _Heading(
+                                _product(o),
+                                'Pedido #${_ref(o['id'])} · ${orderStatusLabel(o['status'] as String)}',
                               ),
-                            ),
-                          ],
+                              _Panel(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Total do pedido: ${_value(o['total'])}',
+                                    ),
+                                    Text(
+                                      'Pagamento: ${_payment(o['payment_method'])}',
+                                    ),
+                                    const Divider(),
+                                    for (final (label, field) in [
+                                      ('Criado', 'created_at'),
+                                      ('Aceite', 'accepted_at'),
+                                      ('Entregue', 'delivered_at'),
+                                    ])
+                                      if (o[field] != null)
+                                        ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: const Icon(Icons.schedule),
+                                          title: Text(label),
+                                          subtitle: Text(_date(o[field])),
+                                        ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              )
-              .toList(),
+                )
+                .toList(),
+          ],
         );
       },
     ),
@@ -876,8 +914,7 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
     _Tile(
       icon: Icons.directions_car_outlined,
       title: 'Veículo e documentos',
-      description:
-          'Contacte a equipa para corrigir os dados da candidatura ou substituir documentos.',
+      description: 'Contacte a equipa para corrigir os dados da candidatura ou substituir documentos.',
       action: 'Contactar equipa',
       onTap: () => _open(const SupportScreen(isDriver: true)),
     ),
@@ -907,15 +944,13 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
               _Tile(
                 icon: Icons.location_on_outlined,
                 title: 'Localização',
-                description:
-                    'Para alterar permissões, abra as definições do telemóvel ou do navegador. A partilha para o cliente é iniciada na entrega activa.',
+                description: 'Para alterar permissões, abra as definições do telemóvel ou do navegador. A partilha para o cliente é iniciada na entrega activa.',
               ),
               SizedBox(height: 10),
               _Tile(
                 icon: Icons.system_update_alt_outlined,
                 title: 'Actualizações',
-                description:
-                    'Na app Android, use o botão de actualização no topo para procurar a versão disponível.',
+                description: 'Na app Android, use o botão de actualização no topo para procurar a versão disponível.',
               ),
               AndroidInstallOffer(alwaysShow: true),
               LogoutButton(),
@@ -975,9 +1010,8 @@ class _DriverNotificationsState extends State<_DriverNotifications> {
   }
 
   Future<void> _open(Widget page) async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => page));
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => page));
     if (mounted) await _refresh();
   }
 
@@ -1380,8 +1414,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
         photo == null ||
         !RegExp(r'^\d{4}$').hasMatch(code)) {
       setState(
-        () => _error =
-            'Confirme a válvula e o selo, tire uma foto e introduza o código de 4 dígitos.',
+        () => _error = 'Confirme a válvula e o selo, tire uma foto e introduza o código de 4 dígitos.',
       );
       return;
     }
@@ -1416,8 +1449,7 @@ class _DeliveryDialogState extends State<_DeliveryDialog> {
     } catch (_) {
       if (mounted)
         setState(
-          () => _error =
-              'Não foi possível concluir a entrega. Atualize o pedido antes de tentar novamente.',
+          () => _error = 'Não foi possível concluir a entrega. Atualize o pedido antes de tentar novamente.',
         );
     } finally {
       if (mounted) setState(() => _busy = false);

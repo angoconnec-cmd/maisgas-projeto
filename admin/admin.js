@@ -349,6 +349,10 @@ async function action(callback) {
   }
 }
 function hideApp() {
+  $('mfa').hidden = true;
+  $('mfa-qr').removeAttribute('src');
+  $('mfa-code').value = '';
+  factorId = null;
   authorized = false;
   authorizationVersion++;
   resetNotifications();
@@ -378,7 +382,7 @@ async function authenticate() {
     hideApp();
     return;
   }
-  const permitted = await client.rpc("admin_panel_allowed");
+  const permitted = await client.rpc("admin_membership");
   if (version !== authorizationVersion) return;
   if (permitted.error || permitted.data !== true) {
     await client.auth.signOut({ scope: "local" });
@@ -386,6 +390,16 @@ async function authenticate() {
     notify("Esta conta não tem acesso à administração.");
     return;
   }
+  const assurance = checked(await client.auth.mfa.getAuthenticatorAssuranceLevel());
+  if (assurance.currentLevel !== 'aal2') {
+    await showMfa();
+    return;
+  }
+  if (version !== authorizationVersion || checked(await client.rpc('admin_panel_allowed')) !== true) return;
+  if (version !== authorizationVersion) return;
+  $('mfa').hidden = true;
+  $('mfa-code').value = '';
+  $('mfa-qr').removeAttribute('src');
   currentUser = user;
   authorized = true;
   $("login").hidden = true;
@@ -1742,7 +1756,46 @@ $("export").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+let factorId = null;
 action(async () => {
   const session = checked(await client.auth.getSession());
   if (session.session) await authenticate();
+});
+async function showMfa() {
+  authorized = false;
+  $('app').hidden = true;
+  $('login').hidden = true;
+  $('mfa').hidden = false;
+  const factors = checked(await client.auth.mfa.listFactors());
+  const verified = factors.totp.find(factor => factor.status === 'verified');
+  factorId = verified?.id || null;
+  $('mfa-enroll').hidden = Boolean(verified);
+  $('mfa-help').textContent = verified
+    ? 'Introduza o código da sua aplicação autenticadora.'
+    : 'Configure uma aplicação autenticadora no seu telefone. Guarde o acesso a essa aplicação para as próximas entradas.';
+}
+$('mfa-enroll').onclick = () => action(async () => {
+  const factors = checked(await client.auth.mfa.listFactors());
+  for (const factor of factors.all.filter(f => f.factor_type === 'totp' && f.status === 'unverified')) {
+    checked(await client.auth.mfa.unenroll({factorId:factor.id}));
+  }
+  const enrollment = checked(await client.auth.mfa.enroll({factorType:'totp',friendlyName:'Administração +Gás'}));
+  factorId = enrollment.id;
+  $('mfa-qr').src = enrollment.totp.qr_code;
+  $('mfa-qr').hidden = false;
+  $('mfa-enroll').hidden = true;
+  $('mfa-help').textContent = 'Na aplicação autenticadora do telefone, leia este QR. Depois introduza o código de seis dígitos.';
+});
+$('mfa-form').onsubmit = event => {
+  event.preventDefault();
+  action(async () => {
+    if (!factorId) { notify('Configure primeiro o autenticador.'); return; }
+    const result = await client.auth.mfa.challengeAndVerify({factorId,code:$('mfa-code').value.trim()});
+    if (result.error) { notify('Código inválido ou expirado. Introduza o código actual.'); return; }
+    await authenticate();
+  });
+};
+$('mfa-logout').onclick = () => action(async () => {
+  checked(await client.auth.signOut({scope:'local'}));
+  hideApp();
 });
