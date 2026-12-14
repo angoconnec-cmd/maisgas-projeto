@@ -1274,7 +1274,7 @@ function renderDriverReview(row, driver, profile) {
   }
 
   const submittedCount = driverDocuments.filter(([key]) => driver[key]).length;
-  const documents = reviewSection("Documentos", `${submittedCount} de ${driverDocuments.length} enviados. Os ficheiros originais são descarregados, não abertos no painel. Verifique-os com o antivírus do computador antes de abrir.`);
+  const documents = reviewSection("Documentos", `${submittedCount} de ${driverDocuments.length} enviados. Os documentos recebidos ficam em quarentena. A pré-visualização ainda não está disponível. Não aprove com base apenas no estado de envio.`);
   const list = node("ul");
   list.className = "driver-document-list";
   for (const [key, label, abbreviation] of driverDocuments) {
@@ -1286,48 +1286,6 @@ function renderDriverReview(row, driver, profile) {
     meta.className = "driver-doc-meta";
     meta.append(node("strong", label), node("small", driver[key] ? "Recebido" : "Por enviar"));
     item.append(icon, meta);
-    if (driver[key]) {
-      const resource = driver[key];
-      const bucket = resource.includes("/driver-docs/") ? "private-delivery-files" : "driver-docs";
-      const control = node("div");
-      control.className = "driver-doc-control";
-      let expiration;
-      const labelFor = `Consultar ${label}`;
-      const button = reviewButton("Consultar", "secondary", () => action(async () => {
-        button.disabled = true;
-        button.textContent = "A preparar…";
-        try {
-          const authorization = authorizationVersion;
-          const result = checked(await client.storage.from(bucket).createSignedUrl(resource, 60, { download: true }));
-          if (!active() || authorization !== authorizationVersion) return;
-          const href = new URL(result.signedUrl);
-          if (!["https:", "http:"].includes(href.protocol) || href.origin !== new URL(config.url).origin || !href.searchParams.has("download")) {
-            throw new Error("invalid_document_url");
-          }
-          const link = node("a", "Descarregar ficheiro");
-          link.className = "driver-doc-link";
-          link.setAttribute("aria-label", `Descarregar ${label}`);
-          link.setAttribute("download", "");
-          link.href = href.href;
-          link.rel = "noreferrer";
-          control.replaceChildren(link);
-          link.focus();
-          clearTimeout(expiration);
-          expiration = setTimeout(() => {
-            if (!active()) return;
-            const focused = document.activeElement === link;
-            control.replaceChildren(button);
-            if (focused) button.focus();
-          }, 59_000);
-        } finally {
-          button.disabled = false;
-          button.textContent = "Consultar";
-        }
-      }));
-      button.setAttribute("aria-label", labelFor);
-      control.append(button);
-      item.append(control);
-    }
     list.append(item);
   }
   documents.append(list);
@@ -1336,7 +1294,8 @@ function renderDriverReview(row, driver, profile) {
   if (driver.approval_status === "pending") {
     const decision = reviewSection("Decisão", "Aprove depois de conferir os dados e os documentos. Para rejeitar, indique o que deve ser corrigido.");
     decision.classList.add("driver-decision");
-    const ready = driver.training_completed && submittedCount === driverDocuments.length;
+    // Aprovação fica em pausa neste painel até haver cópias verificadas.
+    const ready = false;
     const rejectPanel = node("div");
     rejectPanel.id = "driver-reject-panel";
     rejectPanel.className = "driver-reject-panel";
@@ -1403,7 +1362,7 @@ function renderDriverReview(row, driver, profile) {
     const approve = reviewButton("Aprovar entregador", "", () => action(() => decide(true)));
     approve.disabled = !ready;
     if (!ready) {
-      const guidance = node("p", "A aprovação fica indisponível até receber os três documentos e concluir as instruções.");
+      const guidance = node("p", "A aprovação fica em pausa enquanto as pré-visualizações dos documentos não estiverem disponíveis.");
       guidance.id = "driver-approval-requirements";
       guidance.className = "driver-review-guidance";
       approve.setAttribute("aria-describedby", guidance.id);
