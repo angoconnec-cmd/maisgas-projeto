@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase Android (provided at build time)
+android/app/google-services.json
+*firebase-adminsdk*.json
+
+# Local Android release files
+/*.apk
+*.p12
+/android/build/
