@@ -57,8 +57,8 @@
           ><button data-tab="profiles">Contas</button
           ><button data-tab="products">Produtos</button
           ><button data-tab="zones">Zonas de entrega</button>
+          <button id="admin-access-tab" data-tab="admin-access" type="button" hidden>Administradores</button>
         </nav>
-        <button id="admin-grant-open" class="secondary" type="button" hidden>Adicionar administrador</button>
         <button id="logout" class="secondary">Sair da conta</button>
       </aside>
       <main>
@@ -184,6 +184,30 @@
               <tbody id="support-rows"></tbody>
             </table>
           </div>
+        </section>
+        <section id="admin-access" aria-labelledby="title" hidden>
+          <div class="admin-access-head">
+            <p class="section-note">Gere quem pode entrar no painel do +Gás. Estas alterações não apagam a conta usada na app.</p>
+            <button id="admin-grant-open" type="button" hidden>Adicionar administrador</button>
+          </div>
+          <div class="admin-access-layout">
+            <section class="sheet admin-access-card" aria-labelledby="admin-team-title">
+              <h2 id="admin-team-title">Equipa administrativa</h2>
+              <p class="section-note">A gestão de acessos está reservada à conta gestora. O acesso operacional permite usar as áreas do painel, mas não gerir outros administradores.</p>
+              <label class="admin-access-search">Pesquisar por e-mail
+                <input id="admin-access-search" type="search" autocomplete="off" />
+              </label>
+              <p id="admin-access-status" role="status" aria-live="polite"></p>
+              <ul id="admin-access-team" class="admin-access-list"></ul>
+            </section>
+            <section class="sheet admin-access-card" aria-labelledby="admin-history-title">
+              <h2 id="admin-history-title">Histórico de acessos</h2>
+              <p class="section-note">Mostra quem fez a alteração, quando e porquê.</p>
+              <ol id="admin-access-events" class="admin-access-list"></ol>
+              <button id="admin-access-more" type="button" class="secondary" hidden>Ver alterações anteriores</button>
+            </section>
+          </div>
+          <p class="section-note admin-access-vercel">Se alguém vir «Request Access» antes de entrar no painel, o acesso à Vercel é aprovado separadamente.</p>
         </section>
         <footer id="updated"></footer>
       </main>

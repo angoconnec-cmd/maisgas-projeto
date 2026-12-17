@@ -365,7 +365,7 @@ function resetAdminGrant() {
   adminGrantStatus.textContent = "";
 }
 $("admin-grant-open").onclick = () => {
-  if (!authorized || $("admin-grant-open").hidden) return;
+  if (!authorized || tab !== "admin-access" || $("admin-grant-open").hidden) return;
   resetAdminGrant();
   adminGrantDialog.showModal();
   adminGrantEmail.focus();
@@ -393,7 +393,8 @@ adminGrantForm.onsubmit = async (event) => {
       adminGrantStatus.textContent = "Confirma o e-mail acima. Esta conta terá acesso administrativo ao painel.";
     } else if (data?.status === "granted" && target) {
       adminGrantDialog.close();
-      notify("Acesso administrativo concedido a " + email + ".");
+      await load();
+      if (version === authorizationVersion) notify("Acesso administrativo concedido a " + email + ".");
     } else {
       adminGrantTarget = null;
       adminGrantEmail.readOnly = false;
@@ -423,7 +424,7 @@ async function updateAdminGrantPermission(version) {
   try {
     const allowed = checked(await client.rpc("admin_can_grant_panel_access"));
     if (authorized && version === authorizationVersion && allowed === true) {
-      $("admin-grant-open").hidden = false;
+      $("admin-access-tab").hidden = false;
     }
   } catch (_) {
     // Unavailable delegation must not prevent ordinary panel access.
@@ -431,7 +432,9 @@ async function updateAdminGrantPermission(version) {
 }
 
 function hideApp() {
+  $("admin-access-tab").hidden = true;
   $("admin-grant-open").hidden = true;
+  clearAdminAccess();
   adminGrantDialog.close();
   resetAdminGrant();
   operations.clear();
@@ -481,8 +484,16 @@ async function authenticate() {
     await showMfa();
     return;
   }
-  if (version !== authorizationVersion || checked(await client.rpc('admin_panel_allowed')) !== true) return;
+  const access = await client.rpc("admin_panel_allowed");
   if (version !== authorizationVersion) return;
+  if (access.error || access.data !== true) {
+    await client.auth.signOut({ scope: "local" });
+    if (version === authorizationVersion) {
+      hideApp();
+      notify("Esta conta não tem acesso activo à administração.");
+    }
+    return;
+  }
   $('mfa').hidden = true;
   $('mfa-code').value = '';
   $('mfa-qr').removeAttribute('src');
@@ -562,7 +573,7 @@ function selectTab(next, filters = {}, invoke = true) {
   $("page").textContent = "";
   $("previous").disabled = $("next").disabled = $("export").disabled = true;
   $("search").value = "";
-  $("title").textContent = tab === "support" ? "Apoio ao cliente" : sections[tab]?.title || "Visão geral";
+  $("title").textContent = tab === "admin-access" ? "Administradores" : tab === "support" ? "Apoio ao cliente" : sections[tab]?.title || "Visão geral";
   document.querySelectorAll("[data-tab]").forEach((button) => {
     const selected = button.dataset.tab === tab;
     button.classList.toggle("selected", selected);
@@ -571,7 +582,9 @@ function selectTab(next, filters = {}, invoke = true) {
   });
   $("overview").hidden = tab !== "overview";
   if (tab !== "overview") operations.clear();
-  $("records").hidden = tab === "overview" || tab === "support";
+  $("records").hidden = ["overview", "support", "admin-access"].includes(tab);
+  $("admin-access").hidden = tab !== "admin-access";
+  if (tab !== "admin-access") clearAdminAccess();
   $("records").dataset.view = tab;
   $("drivers-intro").hidden = tab !== "drivers";
   $("orders-intro").hidden = tab !== "orders";
@@ -965,8 +978,137 @@ async function load() {
   $("message").hidden = true;
   if (tab === "overview") { operations.update(); await showOverview(version); }
   else if (tab === "support") await showSupport(version);
+  else if (tab === "admin-access") await loadAdminAccess(version);
   else await showRecords(version);
   if (version === generation && authorized) $("updated").textContent = `Actualizado: ${formatTime(Date.now())} (Angola)`;
+}
+let adminTeam = [];
+let adminHistoryCursor = null;
+
+function clearAdminAccess() {
+  adminTeam = [];
+  adminHistoryCursor = null;
+  $("admin-access-search").value = "";
+  $("admin-access-status").textContent = "";
+  $("admin-access-team").replaceChildren();
+  $("admin-access-events").replaceChildren();
+  $("admin-access-more").hidden = true;
+}
+function adminAccessAction(label, css, fn) {
+  const button = node("button", label);
+  button.type = "button";
+  button.className = css;
+  button.onclick = fn;
+  return button;
+}
+function renderAdminTeam() {
+  const filter = $("admin-access-search").value.trim().toLowerCase();
+  const visible = adminTeam.filter(item => String(item.email || "").toLowerCase().includes(filter));
+  $("admin-access-status").textContent = !adminTeam.length ? "Sem contas administrativas."
+    : !visible.length ? "Nenhuma conta corresponde à pesquisa."
+      : visible.length + (visible.length === 1 ? " conta" : " contas");
+  $("admin-access-team").replaceChildren(...visible.map(item => {
+    const row = node("li");
+    const info = node("div");
+    const status = node("span", !item.account_active ? "Conta indisponível" : item.paused ? "Acesso suspenso" : "Acesso activo");
+    status.className = "admin-access-badge";
+    if (item.account_active && !item.paused) status.dataset.active = "true";
+    info.append(node("strong", item.email || "Conta sem e-mail"), node("p", item.manager ? "Gestor de acessos" : "Administrador operacional"), status);
+    if (item.since) info.append(node("p", "Acesso atribuído em " + formatTime(item.since)));
+    const actions = node("div");
+    actions.className = "admin-access-row-actions";
+    if (item.manager) {
+      actions.append(node("small", "Conta protegida"));
+    } else {
+      if (item.account_active) {
+        const label = item.paused ? "Reactivar" : "Suspender";
+        const toggle = adminAccessAction(label, "secondary", () => openAdminAccessChange(item, item.paused ? "resumed" : "paused"));
+        toggle.setAttribute("aria-label", label + " " + (item.email || "esta conta"));
+        actions.append(toggle);
+      }
+      const remove = adminAccessAction("Remover", "secondary admin-access-danger", () => openAdminAccessChange(item, "revoked"));
+      remove.setAttribute("aria-label", "Remover " + (item.email || "esta conta"));
+      actions.append(remove);
+    }
+    row.append(info, actions);
+    return row;
+  }));
+}
+const accessLabels = {granted: "Acesso concedido", paused: "Acesso suspenso",
+  resumed: "Acesso reactivado", revoked: "Acesso removido"};
+function renderAdminHistory(events, append) {
+  const items = events.map(event => {
+    const item = node("li");
+    item.append(node("strong", accessLabels[event.action] || "Acesso actualizado"),
+      node("p", (event.target || "Conta não disponível") + " · " + formatTime(event.at)),
+      node("p", "Por: " + (event.actor || "Conta não disponível")));
+    if (event.reason) item.append(node("p", "Motivo: " + event.reason));
+    return item;
+  });
+  const history = $("admin-access-events");
+  if (append) history.append(...items);
+  else history.replaceChildren(...(items.length ? items : [node("li", "Ainda não há alterações registadas nesta área.")]));
+}
+async function loadAdminAccess(version, before = null) {
+  const current = () => authorized && tab === "admin-access" && version === generation;
+  if (!current()) return;
+  $("admin-access-more").disabled = true;
+  if (!before) $("admin-access-status").textContent = "A consultar a equipa…";
+  try {
+    const result = checked(await client.rpc("admin_access_directory", {p_before: before}));
+    if (!current()) return;
+    if (!before) {
+      adminTeam = result.team || [];
+      renderAdminTeam();
+      $("admin-grant-open").hidden = false;
+    }
+    renderAdminHistory(result.events || [], Boolean(before));
+    adminHistoryCursor = result.next || null;
+    $("admin-access-more").hidden = !adminHistoryCursor;
+  } catch (error) {
+    if (!current()) return;
+    if (!before || error?.code === "42501") {
+      clearAdminAccess();
+      $("admin-grant-open").hidden = true;
+    }
+    $("admin-access-status").textContent = error?.code === "42501"
+      ? "Esta conta não tem autorização para gerir administradores."
+      : "Não foi possível carregar os acessos. Tenta actualizar.";
+  } finally {
+    if (current()) $("admin-access-more").disabled = false;
+  }
+}
+$("admin-access-search").oninput = renderAdminTeam;
+$("admin-access-more").onclick = () => {
+  if (adminHistoryCursor && !$("admin-access-more").disabled) void loadAdminAccess(generation, adminHistoryCursor);
+};
+function openAdminAccessChange(item, change) {
+  if (!authorized || tab !== "admin-access" || item.manager || saving) return;
+  const label = {paused: "Suspender acesso", resumed: "Reactivar acesso", revoked: "Remover acesso"}[change];
+  openDialog(label);
+  const details = node("p", (item.email || "Esta conta") + ". " + ({
+    paused: "A pessoa perde o acesso ao painel até ser reactivada. A conta na app permanece.",
+    resumed: "A pessoa volta a poder entrar no painel. Continua a precisar da verificação em dois passos.",
+    revoked: "A pessoa deixa de fazer parte da equipa administrativa. Para voltar, terá de ser adicionada novamente. A conta na app permanece.",
+  })[change]);
+  $("fields").append(details);
+  const reason = field("admin_access_reason", "Motivo da alteração", "");
+  reason.minLength = 5;
+  reason.maxLength = 300;
+  $("fields").append(adminAccessAction("Confirmar alteração", change === "revoked" ? "admin-access-danger" : "", () => {
+    if (!reason.reportValidity()) return;
+    const version = authorizationVersion;
+    void action(async () => {
+      const result = checked(await client.rpc("admin_change_panel_access", {
+        p_target: item.user_id, p_since: item.since, p_action: change, p_reason: reason.value.trim(),
+      }));
+      if (version !== authorizationVersion) return;
+      $("dialog").close();
+      await load();
+      if (version === authorizationVersion) notify(result === true ? accessLabels[change] + "." : "O acesso já mudou. Confere a lista actualizada.");
+    });
+  }));
+  reason.focus();
 }
 function openDialog(title, layout = "") {
   $("dialog").dataset.layout = layout;

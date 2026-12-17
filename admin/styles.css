@@ -743,3 +743,21 @@ nav button.selected {background:#fff0e6;color:#b53b00}
 #admin-grant-email { display: block; width: 100%; margin-top: .4rem; }
 #admin-grant-status { min-height: 1.35em; overflow-wrap: anywhere; }
 .admin-grant-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; }
+
+.admin-access-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-bottom: 1rem; }
+.admin-access-head .section-note { margin: 0; }
+.admin-access-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: .9rem; align-items: start; }
+.admin-access-card h2 { margin-top: 0; }
+.admin-access-search { display: grid; gap: .3rem; margin: .7rem 0; }
+.admin-access-list { list-style: none; padding: 0; margin: 0; }
+.admin-access-list > li { border-top: 1px solid var(--line); padding: .8rem 0; overflow-wrap: anywhere; }
+#admin-access-team > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .55rem; align-items: center; }
+.admin-access-list p { margin: .2rem 0; color: var(--muted); }
+.admin-access-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.admin-access-badge { display: inline-block; margin-top: .28rem; padding: .2rem .5rem; border-radius: .5rem; background: #fff0df; color: #854200; font-size: .83rem; }
+.admin-access-badge[data-active="true"] { background: #eaf8ef; color: #14633d; }
+.admin-access-danger { border-color: #bf3b41; color: #9b2229; background: white; }
+.admin-access-vercel { margin-top: 1rem; }
+@media (max-width: 900px) {
+  .admin-access-layout { grid-template-columns: minmax(0, 1fr); }
+}
