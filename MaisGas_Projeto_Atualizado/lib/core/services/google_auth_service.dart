@@ -64,13 +64,24 @@ class GoogleAuthService {
   static final instance = GoogleAuthService._();
   static const _pendingKey = 'google-oauth-current-attempt-v1';
 
-  static const webCallback = 'https://maisgas-projeto.vercel.app/auth/google';
+  static const _webHosts = {'app.gasmais.online', 'maisgas-projeto.vercel.app'};
+
+  static String? webCallbackFor(Uri location) {
+    if (location.scheme != 'https' ||
+        !_webHosts.contains(location.host) ||
+        location.userInfo.isNotEmpty ||
+        (location.hasPort && location.port != 443)) {
+      return null;
+    }
+    return Uri.https(location.host, '/auth/google').toString();
+  }
+
   static const androidCallback =
       'https://maisgas-projeto.vercel.app/app/auth/google';
   final _prefs = SharedPreferencesAsync();
 
   static bool get supported => kIsWeb
-      ? Uri.base.origin == 'https://maisgas-projeto.vercel.app'
+      ? webCallbackFor(Uri.base) != null
       : defaultTargetPlatform == TargetPlatform.android;
 
   // The redirect URLs are bound to the official deployment.
@@ -112,6 +123,8 @@ class GoogleAuthService {
     required bool registration,
     required bool driverForm,
   }) async {
+    final callback = kIsWeb ? webCallbackFor(Uri.base) : androidCallback;
+    if (callback == null) return false;
     final available = await availability();
     if (!available.enabled ||
         (registration && !available.signupEnabled) ||
@@ -126,7 +139,7 @@ class GoogleAuthService {
       await _prefs.setString(_pendingKey, intent.encode());
       final launched = await _client.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kIsWeb ? webCallback : androidCallback,
+        redirectTo: callback,
         scopes: 'openid email profile',
         queryParams: const {'prompt': 'select_account'},
       );

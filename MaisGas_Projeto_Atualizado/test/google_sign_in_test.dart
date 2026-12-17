@@ -5,6 +5,31 @@ import 'package:mais_gas/core/services/google_auth_service.dart';
 import 'package:mais_gas/features/auth/presentation/google_sign_in_button.dart';
 
 void main() {
+  test('Google web callback returns to the same official HTTPS host', () {
+    for (final host in ['app.gasmais.online', 'maisgas-projeto.vercel.app']) {
+      expect(
+        GoogleAuthService.webCallbackFor(Uri.parse('https://$host/?x=1')),
+        'https://$host/auth/google',
+      );
+    }
+    expect(
+      GoogleAuthService.androidCallback,
+      'https://maisgas-projeto.vercel.app/app/auth/google',
+    );
+  });
+
+  test('Google web callback rejects unapproved origins', () {
+    for (final url in [
+      'http://app.gasmais.online',
+      'https://app.gasmais.online:444',
+      'https://app.gasmais.online.example.com',
+      'https://example.com@app.gasmais.online',
+      'https://www.gasmais.online',
+    ]) {
+      expect(GoogleAuthService.webCallbackFor(Uri.parse(url)), isNull);
+    }
+  });
+
   testWidgets('the official G icon is bundled and shown next to the label', (
     tester,
   ) async {
