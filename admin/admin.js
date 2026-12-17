@@ -348,7 +348,92 @@ async function action(callback) {
     saving = false;
   }
 }
+let adminGrantTarget = null;
+const adminGrantDialog = $("admin-grant-dialog");
+const adminGrantForm = $("admin-grant-form");
+const adminGrantEmail = $("admin-grant-email");
+const adminGrantSubmit = $("admin-grant-submit");
+const adminGrantStatus = $("admin-grant-status");
+
+function resetAdminGrant() {
+  adminGrantTarget = null;
+  adminGrantForm.reset();
+  adminGrantEmail.readOnly = false;
+  adminGrantSubmit.disabled = false;
+  $("admin-grant-cancel").disabled = false;
+  adminGrantSubmit.textContent = "Verificar conta";
+  adminGrantStatus.textContent = "";
+}
+$("admin-grant-open").onclick = () => {
+  if (!authorized || $("admin-grant-open").hidden) return;
+  resetAdminGrant();
+  adminGrantDialog.showModal();
+  adminGrantEmail.focus();
+};
+$("admin-grant-cancel").onclick = () => adminGrantDialog.close();
+adminGrantForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (!authorized || $("admin-grant-open").hidden || adminGrantSubmit.disabled) return;
+  const version = authorizationVersion;
+  const target = adminGrantTarget;
+  const email = target?.email || adminGrantEmail.value.trim();
+  adminGrantSubmit.disabled = true;
+  $("admin-grant-cancel").disabled = true;
+  adminGrantStatus.textContent = "A verificar…";
+  try {
+    const data = checked(await client.rpc("admin_grant_panel_access", {
+      p_email: email, p_target: target?.user_id || null,
+    }));
+    if (version !== authorizationVersion || !adminGrantDialog.open) return;
+    if (data?.status === "ready" && !target) {
+      adminGrantTarget = data;
+      adminGrantEmail.value = data.email;
+      adminGrantEmail.readOnly = true;
+      adminGrantSubmit.textContent = "Confirmar acesso";
+      adminGrantStatus.textContent = "Confirma o e-mail acima. Esta conta terá acesso administrativo ao painel.";
+    } else if (data?.status === "granted" && target) {
+      adminGrantDialog.close();
+      notify("Acesso administrativo concedido a " + email + ".");
+    } else {
+      adminGrantTarget = null;
+      adminGrantEmail.readOnly = false;
+      adminGrantSubmit.textContent = "Verificar conta";
+      adminGrantStatus.textContent = ({
+        already_admin: "Esta conta já é administradora.",
+        not_eligible: "Conta não disponível. Confirma o e-mail e se a pessoa já entrou no +Gás com Google.",
+        invalid_email: "Introduz um e-mail válido.",
+      })[data?.status] || "Não foi possível verificar a conta.";
+    }
+  } catch (error) {
+    if (version !== authorizationVersion || !adminGrantDialog.open) return;
+    adminGrantStatus.textContent = error?.code === "42501"
+      ? "A tua sessão não tem permissão para conceder acesso."
+      : "Não foi possível concluir. Verifica a ligação e tenta novamente.";
+  } finally {
+    if (version === authorizationVersion) {
+      $("admin-grant-cancel").disabled = false;
+      adminGrantSubmit.disabled = false;
+    }
+  }
+};
+adminGrantDialog.addEventListener("cancel", (event) => {
+  if (adminGrantSubmit.disabled) event.preventDefault();
+});
+async function updateAdminGrantPermission(version) {
+  try {
+    const allowed = checked(await client.rpc("admin_can_grant_panel_access"));
+    if (authorized && version === authorizationVersion && allowed === true) {
+      $("admin-grant-open").hidden = false;
+    }
+  } catch (_) {
+    // Unavailable delegation must not prevent ordinary panel access.
+  }
+}
+
 function hideApp() {
+  $("admin-grant-open").hidden = true;
+  adminGrantDialog.close();
+  resetAdminGrant();
   operations.clear();
   $('mfa').hidden = true;
   $('mfa-qr').removeAttribute('src');
@@ -407,6 +492,7 @@ async function authenticate() {
   $("app").hidden = false;
   $("identity").textContent = user.email;
   startNotifications();
+  void updateAdminGrantPermission(version);
   await selectTab("overview", {}, false);
 }
 $("login-form").onsubmit = (event) => {

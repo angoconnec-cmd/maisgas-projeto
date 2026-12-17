@@ -58,6 +58,7 @@
           ><button data-tab="products">Produtos</button
           ><button data-tab="zones">Zonas de entrega</button>
         </nav>
+        <button id="admin-grant-open" class="secondary" type="button" hidden>Adicionar administrador</button>
         <button id="logout" class="secondary">Sair da conta</button>
       </aside>
       <main>
@@ -188,6 +189,20 @@
       </main>
     </div>
     <p id="message" role="status" aria-live="polite" hidden></p>
+    <dialog id="admin-grant-dialog" aria-labelledby="admin-grant-title">
+      <form id="admin-grant-form">
+        <h2 id="admin-grant-title">Adicionar administrador</h2>
+        <p>A pessoa deve ter uma conta no +Gás com este e-mail verificado pelo Google.</p>
+        <label>E-mail da conta
+          <input id="admin-grant-email" type="email" maxlength="254" autocomplete="off" required />
+        </label>
+        <p id="admin-grant-status" role="status" aria-live="polite"></p>
+        <div class="admin-grant-actions">
+          <button id="admin-grant-cancel" class="secondary" type="button">Cancelar</button>
+          <button id="admin-grant-submit" type="submit">Verificar conta</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="dialog" aria-labelledby="dialog-title">
       <form id="editor">
         <header>

@@ -733,3 +733,13 @@ nav button.selected {background:#fff0e6;color:#b53b00}
 .readout {font-size:13px;background:#fff4eb;color:#893506;padding:9px;border-radius:8px}
 @media(max-width:1120px){.insights{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:550px){.sheet{padding:14px}.figures strong{font-size:15px}.bars{gap:1px}#fleet{height:230px}}
+
+#admin-grant-dialog {
+  width: min(30rem, calc(100% - 1.25rem));
+  max-height: 90dvh;
+}
+#admin-grant-form { display: grid; gap: .75rem; padding: .5rem; }
+#admin-grant-form h2, #admin-grant-form p { margin: 0; }
+#admin-grant-email { display: block; width: 100%; margin-top: .4rem; }
+#admin-grant-status { min-height: 1.35em; overflow-wrap: anywhere; }
+.admin-grant-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; }
