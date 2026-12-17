@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-AO">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,7 +18,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Pede gás para a tua casa no Namibe com o +Gás.">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -35,16 +35,63 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="mais_gas">
+  <meta name="apple-mobile-web-app-title" content="+Gás">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>mais_gas</title>
+  <title>+Gás</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    #gas-startup {
+      position: fixed; inset: 0; z-index: 1000;
+      display: grid; place-items: center; box-sizing: border-box;
+      overflow: auto; padding: 24px; text-align: center;
+      background: #fff6ee; color: #14110f;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #gas-startup p { max-width: 26rem; margin: 12px auto; }
+    #gas-startup img { border-radius: 22px; }
+    #gas-startup button {
+      min-height: 44px; padding: 8px 18px; border-radius: 12px;
+      border: 1px solid #14110f; background: #ff6a13; color: #14110f;
+      font: inherit; font-weight: 700; cursor: pointer;
+    }
+  </style>
 </head>
 <body>
+  <div id="gas-startup">
+    <div>
+      <img src="icons/Icon-192.png" width="84" height="84" alt="">
+      <p><strong>+Gás</strong></p>
+      <p id="gas-startup-message" role="status">A carregar o +Gás…</p>
+      <button type="button" id="gas-startup-retry" hidden>Actualizar a página</button>
+      <noscript><p>Activa o JavaScript no navegador para abrires o +Gás.</p></noscript>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const startup = document.getElementById('gas-startup');
+      const message = document.getElementById('gas-startup-message');
+      const retry = document.getElementById('gas-startup-retry');
+      const showDelay = () => {
+        message.textContent = 'Está a demorar. Confirma a ligação à internet ou tenta novamente.';
+        retry.hidden = false;
+      };
+      const delay = window.setTimeout(showDelay, 15000);
+      const reportBootstrapError = (event) => {
+        if (event.target?.id === 'gas-flutter-bootstrap') showDelay();
+      };
+      retry.addEventListener('click', () => window.location.reload());
+      window.addEventListener('error', reportBootstrapError, true);
+      window.addEventListener('flutter-first-frame', () => {
+        window.clearTimeout(delay);
+        window.removeEventListener('error', reportBootstrapError, true);
+        startup.remove();
+      }, { once: true });
+    })();
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
@@ -55,6 +102,6 @@
   -->
   <script src="gas-web-push-config.js"></script>
   <script src="gas-web-push.js"></script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script id="gas-flutter-bootstrap" src="flutter_bootstrap.js" async></script>
 </body>
 </html>
