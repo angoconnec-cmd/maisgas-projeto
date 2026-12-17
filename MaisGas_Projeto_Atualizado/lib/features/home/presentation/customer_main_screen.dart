@@ -1,3 +1,4 @@
+import '../../../shared/widgets/browser_push_prompt.dart';
 import '../../../shared/widgets/motion.dart';
 
 import 'package:flutter/material.dart';
@@ -29,31 +30,38 @@ class _CustomerMainScreenState extends State<CustomerMainScreen> {
     final colors = context.appColors;
 
     return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
         children: [
-          for (var i = 0; i < _screens.length; i++)
-            if (_visited.contains(i))
-              Positioned.fill(
-                key: ValueKey(i),
-                child: IgnorePointer(
-                  ignoring: i != _currentIndex,
-                  child: ExcludeSemantics(
-                    excluding: i != _currentIndex,
-                    child: AnimatedOpacity(
-                      opacity: i == _currentIndex ? 1 : 0,
-                      duration: motion(context, 250),
-                      child: TickerMode(
-                        enabled: i == _currentIndex,
-                        child: ExcludeFocus(
+          const BrowserPushPrompt(isDriver: false),
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                for (var i = 0; i < _screens.length; i++)
+                  if (_visited.contains(i))
+                    Positioned.fill(
+                      key: ValueKey(i),
+                      child: IgnorePointer(
+                        ignoring: i != _currentIndex,
+                        child: ExcludeSemantics(
                           excluding: i != _currentIndex,
-                          child: _screens[i],
+                          child: AnimatedOpacity(
+                            opacity: i == _currentIndex ? 1 : 0,
+                            duration: motion(context, 250),
+                            child: TickerMode(
+                              enabled: i == _currentIndex,
+                              child: ExcludeFocus(
+                                excluding: i != _currentIndex,
+                                child: _screens[i],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: Container(

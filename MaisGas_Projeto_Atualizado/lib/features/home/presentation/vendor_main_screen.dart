@@ -1,3 +1,4 @@
+import '../../../shared/widgets/browser_push_prompt.dart';
 import '../../android_install/android_install_offer.dart';
 import '../../auth/presentation/account_access_gate.dart';
 import '../../messages/presentation/admin_inbox_screen.dart';
@@ -382,6 +383,8 @@ class _VendorMainScreenState extends State<VendorMainScreen> {
                           if (snapshot.connectionState ==
                               ConnectionState.waiting)
                             const LinearProgressIndicator(minHeight: 2),
+                          if (_tab == 0 && _activeId == null)
+                            const BrowserPushPrompt(isDriver: true),
                           MotionEntry(
                             key: ValueKey((_tab, _activeId)),
                             child: Column(
