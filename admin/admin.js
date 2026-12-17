@@ -1,8 +1,17 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const config = window.MAISGAS_ADMIN_CONFIG;
+const adminGoogleReturn = "https://maisgas-admin.vercel.app/";
+const googleLoginButton = $("admin-google-login");
+const isOfficialAdmin = window.location.origin === new URL(adminGoogleReturn).origin;
+const returnQuery = new URLSearchParams(window.location.search);
+const returnFragment = new URLSearchParams(window.location.hash.slice(1));
+const googleErrorKeys = ["error", "error_code", "error_description"];
+const fragmentHasError = googleErrorKeys.some(key => returnFragment.has(key));
+const googleReturnAttempt = isOfficialAdmin && (returnQuery.has("code") ||
+  googleErrorKeys.some(key => returnQuery.has(key)) || fragmentHasError);
 const client = window.supabase.createClient(config.url, config.publishableKey, {
-  auth: { storage: sessionStorage, storageKey: "maisgas-admin-auth" },
+  auth: { storage: sessionStorage, storageKey: "maisgas-admin-auth", flowType: "pkce" },
 });
 const labels = {
   pending: "Pendente",
@@ -505,6 +514,35 @@ async function authenticate() {
   startNotifications();
   void updateAdminGrantPermission(version);
   await selectTab("overview", {}, false);
+}
+if (isOfficialAdmin) {
+  googleLoginButton.hidden = false;
+  $("admin-google-divider").hidden = false;
+  googleLoginButton.onclick = () => action(async () => {
+    googleLoginButton.disabled = true;
+    const passwordButton = $("login-form").querySelector('button[type="submit"]');
+    passwordButton.disabled = true;
+    let redirectStarted = false;
+    try {
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: adminGoogleReturn, queryParams: { prompt: "select_account" } },
+      });
+      redirectStarted = !error && Boolean(data?.url);
+      if (!redirectStarted) notify("Não foi possível abrir a entrada com Google. Tente novamente ou use a palavra-passe do +Gás.");
+    } finally {
+      if (!redirectStarted) {
+        googleLoginButton.disabled = false;
+        passwordButton.disabled = false;
+      }
+    }
+  });
+  // A browser can restore this page from memory when the user backs out of Google.
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    googleLoginButton.disabled = false;
+    $("login-form").querySelector('button[type="submit"]').disabled = false;
+  });
 }
 $("login-form").onsubmit = (event) => {
   event.preventDefault();
@@ -2002,7 +2040,17 @@ $("export").onclick = () => {
 let factorId = null;
 action(async () => {
   const session = checked(await client.auth.getSession());
-  if (session.session) await authenticate();
+  if (googleReturnAttempt) {
+    const cleanUrl = new URL(window.location.href);
+    for (const key of ["code", ...googleErrorKeys]) cleanUrl.searchParams.delete(key);
+    if (fragmentHasError) cleanUrl.hash = "";
+    window.history.replaceState(window.history.state, "", cleanUrl);
+  }
+  if (session.session) {
+    await authenticate();
+  } else if (googleReturnAttempt) {
+    notify("A entrada com Google não foi concluída. Tente novamente ou use a palavra-passe do +Gás.");
+  }
 });
 async function showMfa() {
   authorized = false;

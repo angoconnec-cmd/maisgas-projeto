@@ -99,6 +99,17 @@ p {
   width: 100%;
   margin-top: 12px;
 }
+.login-card > .admin-google-login:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.admin-login-divider {
+  margin: 18px 0 0;
+  font-size: 14px;
+  text-align: center;
+}
 aside {
   width: 240px;
   position: fixed;
